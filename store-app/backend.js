@@ -2,7 +2,7 @@
    - מקומי (localStorage) — כשאין הגדרות Firebase. מסתנכרן בין לשוניות באותו דפדפן.
    - Firebase (Auth + Firestore) — כל העובדים רואים את אותם נתונים בזמן אמת. ההרשאות נאכפות ב־firestore.rules.
 
-   state = { ready, user, staff: [], roles: [], rooms: [], config }  */
+   state = { ready, user, staff: [], roles: [], rooms: [], floor: {uid: {positions}}, config }  */
 (function () {
   'use strict';
 
@@ -18,10 +18,29 @@
   const COLORS = ['none', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'teal', 'gray'];
   const DEFAULT_ROOMS = 6;
   const MAX_ROOMS = 60;
+  // סידור רצפה: תפקידי משמרת. כל שיבוץ מתאפס לבד אחרי 12 שעות.
+  const FLOOR_POSITIONS = [
+    { id: 'disp_w', name: 'פיזורי נשים' },
+    { id: 'disp_m', name: 'פיזורי גברים' },
+    { id: 'rooms', name: 'תאים' },
+    { id: 'reset_w', name: 'איפוס נשים' },
+    { id: 'reset_m', name: 'איפוס גברים' },
+    { id: 'reports', name: 'דוחות' },
+    { id: 'unload', name: 'פריקה' },
+    { id: 'registers', name: 'קופות' },
+  ];
+  const FLOOR_TTL = 12 * 60 * 60 * 1000;
+  // מחזיר רק שיבוצים שעוד לא עברו 12 שעות: { positionId: זמן השיבוץ }
+  function activePositions(entry, now = Date.now()) {
+    const out = {};
+    Object.entries((entry && entry.positions) || {}).forEach(([k, t]) => { if (typeof t === 'number' && now - t < FLOOR_TTL) out[k] = t; });
+    return out;
+  }
+  const floorDoc = (positions, who) => ({ positions: activePositions({ positions }), updatedAt: Date.now(), updatedBy: who.uid, updatedByName: who.name });
   const LOG_MAX = 20;
 
   const listeners = new Set();
-  const state = { ready: false, mode: 'local', user: null, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], config: {} };
+  const state = { ready: false, mode: 'local', user: null, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {}, config: {} };
   const emit = () => listeners.forEach((fn) => fn(state));
   const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 
@@ -49,6 +68,7 @@
     const SESSION = 'store-app:session';
     const load = () => { try { return JSON.parse(LS.getItem(KEY)) || null; } catch (e) { return null; } };
     let db = load() || { users: [], config: null, rooms: [] };
+    db.floor = db.floor || {};
     const save = () => { LS.setItem(KEY, JSON.stringify(db)); publish(); };
 
     async function hash(s) {
@@ -67,6 +87,7 @@
       state.config = db.config || {};
       state.roles = mergeRoles(db.config && db.config.roles);
       state.rooms = db.rooms.slice().sort((a, b) => a.n - b.n);
+      state.floor = db.floor || {};
       state.ready = true;
       emit();
     }
@@ -109,6 +130,7 @@
         for (let i = 1; i <= n; i++) if (!db.rooms.some((r) => r.n === i)) db.rooms.push(Object.assign({ id: String(i) }, newRoom(i)));
         save();
       },
+      async setFloor(uid, positions) { db.floor[uid] = floorDoc(positions, state.user); save(); },
       async updateRoom(id, patch, action) {
         const r = db.rooms.find((x) => x.id === id);
         Object.assign(r, roomPatch(r, patch, state.user, action));
@@ -128,7 +150,7 @@
 
     async function onUser(u) {
       unsubAll();
-      state.user = null; state.staff = []; state.rooms = []; state.config = {}; state.roles = BUILTIN_ROLES.slice();
+      state.user = null; state.staff = []; state.rooms = []; state.floor = {}; state.config = {}; state.roles = BUILTIN_ROLES.slice();
       if (!u) { state.ready = true; emit(); return; }
       try {
         // הפעם הראשונה בכלל: מי שנרשם/ת ראשון/ה הופך/ת לבעלים ומנהל/ת החנות
@@ -161,6 +183,9 @@
         const me = state.staff.find((s) => s.uid === u.uid);
         state.user = me ? Object.assign({}, me, { role: me.role || DEFAULT_ROLE }) : { uid: u.uid, name: u.displayName || '', email: u.email, role: DEFAULT_ROLE };
         state.ready = true; emit();
+      }, console.error));
+      subs.push(fs.onSnapshot(fs.collection(db, 'floor'), (qs) => {
+        state.floor = {}; qs.docs.forEach((d) => { state.floor[d.id] = d.data(); }); emit();
       }, console.error));
       subs.push(fs.onSnapshot(fs.collection(db, 'rooms'), (qs) => {
         state.rooms = qs.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => a.n - b.n); emit();
@@ -209,6 +234,7 @@
         batch.update(ref('config/store'), { roomCount: n, updatedAt: Date.now() });
         await batch.commit();
       }),
+      setFloor: wrap((uid, positions) => fs.setDoc(ref('floor/' + uid), floorDoc(positions, state.user))),
       updateRoom: wrap((id, patch, action) => {
         const r = state.rooms.find((x) => x.id === id);
         return fs.updateDoc(ref('rooms/' + id), roomPatch(r, patch, state.user, action));
@@ -264,6 +290,9 @@
           state.staff = qs.docs.map((d) => Object.assign({ uid: d.id }, plain(d.data())));
           gotStaff = true; done(); publish();
         }, (e) => console.error(e)));
+        subs.push(db.collection('floor').onSnapshot((qs) => {
+          state.floor = {}; qs.docs.forEach((d) => { state.floor[d.id] = plain(d.data()); }); emit();
+        }, (e) => console.error(e)));
         subs.push(db.collection('rooms').onSnapshot((qs) => {
           state.rooms = qs.docs.map((d) => Object.assign({ id: d.id }, plain(d.data()))).sort((a, b) => a.n - b.n);
           gotRooms = true; done(); emit();
@@ -288,6 +317,7 @@
         for (let i = 1; i <= n; i++) if (!state.rooms.some((r) => r.n === i)) await db.doc('rooms/' + i).set(newRoom(i));
         await db.doc('config/store').update({ roomCount: n, updatedAt: Date.now() });
       }),
+      setFloor: wrap((uid, positions) => db.doc('floor/' + uid).set(floorDoc(positions, state.user))),
       updateRoom: wrap((id, patch, action) => {
         const r = state.rooms.find((x) => x.id === id);
         return db.doc('rooms/' + id).update(roomPatch(r, patch, state.user, action));
@@ -316,12 +346,12 @@
   const call = (name) => (...a) => impl[name](...a);
 
   window.Store = {
-    state, BUILTIN_ROLES, DEFAULT_ROLE, COLORS, MAX_ROOMS,
+    state, BUILTIN_ROLES, DEFAULT_ROLE, COLORS, MAX_ROOMS, FLOOR_POSITIONS, FLOOR_TTL, activePositions,
     get impl() { return impl; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     register: call('register'), login: call('login'), logout: call('logout'), updateName: call('updateName'),
     setRole: call('setRole'), removeStaff: call('removeStaff'), saveRoles: call('saveRoles'),
-    setRoomCount: call('setRoomCount'), updateRoom: call('updateRoom'),
+    setRoomCount: call('setRoomCount'), setFloor: call('setFloor'), updateRoom: call('updateRoom'),
     async start() {
       try {
         if (cfg && cfg.apiKey) impl = FirebaseBackend(cfg);

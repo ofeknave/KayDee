@@ -7,6 +7,7 @@ service cloud.firestore {
     function isStaff() { return signedIn() && exists(staffDoc()); }
     function myRole() { return get(staffDoc()).data.role; }
     function isManager() { return isStaff() && myRole() == 'manager'; }
+    function isShiftLead() { return isStaff() && myRole() in ['manager', 'deputy', 'shift']; }
     function isDeputyUp() { return isStaff() && myRole() in ['manager', 'deputy']; }
     function storeCfg() { return get(/databases/$(database)/documents/config/store).data; }
     // צבעים מותרים לתא — אין אדום (אדום = תפוס)
@@ -32,6 +33,12 @@ service cloud.firestore {
       allow update: if isManager()
         || (signedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role);
       allow delete: if isManager();
+    }
+
+    // סידור רצפה: כולם רואים, רק אחמ"ש / סגן מנהל / מנהל משבצים. (האיפוס אחרי 12 שעות נעשה לפי זמן השיבוץ)
+    match /floor/{uid} {
+      allow read: if isStaff();
+      allow write: if isShiftLead();
     }
 
     // תאי מדידה

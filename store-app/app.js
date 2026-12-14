@@ -13,6 +13,7 @@
     editRoles: () => role() === 'manager' || role() === 'deputy',  // מנהל וסגן מוסיפים תפקידים חדשים
     roomCount: () => role() === 'manager',                         // רק מנהל משנה את מספר התאים
     roomLabel: () => role() === 'manager',
+    floor: () => ['manager', 'deputy', 'shift'].includes(role()),  // אחמ"ש, סגן מנהל ומנהל משבצים בסידור הרצפה
   };
   // תפקיד שלא קיים (למשל נמחק) או שלא הוגדר — נחשב "מוכרן"
   const effRole = (id) => (S.state.roles.some((x) => x.id === id) ? id : S.DEFAULT_ROLE);
@@ -44,7 +45,7 @@
     $('#modalWrap').hidden = false;
     if (mount) mount($('#modal'));
   }
-  function closeModal() { $('#modalWrap').hidden = true; $('#modal').innerHTML = ''; modalRoom = null; }
+  function closeModal() { $('#modalWrap').hidden = true; $('#modal').innerHTML = ''; modalRoom = null; modalPos = null; }
   $('#modalWrap').addEventListener('click', (e) => { if (e.target.id === 'modalWrap' || e.target.closest('[data-close]')) closeModal(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modalWrap').hidden) closeModal(); });
 
@@ -134,6 +135,7 @@
   // ------------------------------------------------------------------ דף הבית
   const SECTIONS = [
     { route: 'rooms', icon: '🚪', title: 'תאי מדידה', desc: () => { const o = S.state.rooms.filter((r) => r.occupied).length; return `${o} תפוסים מתוך ${S.state.rooms.length}`; } },
+    { route: 'floor', icon: '🗺️', title: 'סידור רצפה', desc: () => { const mine = Object.keys(S.activePositions(S.state.floor[S.state.user.uid])); return mine.length ? 'אני: ' + mine.map(posName).join(', ') : 'לא שובצת עדיין'; } },
     { route: 'team', icon: '👥', title: 'צוות ותפקידים', desc: () => `${S.state.staff.length} עובדים` },
   ];
   function viewHome() {
@@ -304,6 +306,103 @@
     });
   }
 
+  // ------------------------------------------------------------------ סידור רצפה
+  const posName = (id) => (S.FLOOR_POSITIONS.find((p) => p.id === id) || { name: id }).name;
+  const hhmm = (t) => new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+  const until = (t) => 'עד ' + hhmm(t + S.FLOOR_TTL);
+  const staffName = (uid) => (S.state.staff.find((s) => s.uid === uid) || {}).name || 'עובד/ת';
+  // מי משובץ לכל תפקיד משמרת (רק שיבוצים מ־12 השעות האחרונות)
+  function floorByPosition() {
+    const map = {}; S.FLOOR_POSITIONS.forEach((p) => { map[p.id] = []; });
+    S.state.staff.forEach((st) => {
+      const act = S.activePositions(S.state.floor[st.uid]);
+      Object.entries(act).forEach(([pid, t]) => { if (map[pid]) map[pid].push({ uid: st.uid, t }); });
+    });
+    Object.values(map).forEach((arr) => arr.sort((a, b) => staffName(a.uid).localeCompare(staffName(b.uid), 'he')));
+    return map;
+  }
+  function viewFloor() {
+    const me = S.state.user;
+    const mine = S.activePositions(S.state.floor[me.uid]);
+    const map = floorByPosition();
+    const free = S.state.staff.filter((st) => !Object.keys(S.activePositions(S.state.floor[st.uid])).length);
+    const lead = can.floor();
+    return `
+      <section class="card mine">
+        <h3>המיקום שלי במשמרת</h3>
+        ${Object.keys(mine).length
+          ? `<div class="chips">${Object.entries(mine).map(([pid, t]) => `<span class="chip strong">${esc(posName(pid))} <small>${until(t)}</small></span>`).join('')}</div>`
+          : '<p class="muted">לא שובצת עדיין במשמרת הזו.</p>'}
+      </section>
+      <p class="hint">${lead ? 'לחצו על תפקיד כדי לשבץ אליו עובדים. אפשר כמה עובדים בכל תפקיד וכמה תפקידים לכל עובד.' : 'רק אחמ"ש, סגן מנהל ומנהל חנות משבצים.'} כל שיבוץ מתאפס לבד אחרי 12 שעות.</p>
+      <div class="positions">
+        ${S.FLOOR_POSITIONS.map((p) => `
+          <${lead ? 'button' : 'div'} class="pos ${map[p.id].length ? '' : 'empty-pos'}" data-pos="${p.id}">
+            <span class="pos-head"><b>${esc(p.name)}</b><span class="count">${map[p.id].length}</span></span>
+            <span class="chips">${map[p.id].length
+              ? map[p.id].map((a) => `<span class="chip ${a.uid === me.uid ? 'me' : ''}">${esc(staffName(a.uid))}</span>`).join('')
+              : '<span class="muted small">אין אף אחד</span>'}</span>
+          </${lead ? 'button' : 'div'}>`).join('')}
+      </div>
+      <section class="card">
+        <h3>לא משובצים (${free.length})</h3>
+        ${free.length ? `<div class="chips">${free.map((st) => `<span class="chip">${esc(st.name)}</span>`).join('')}</div>` : '<p class="muted">כולם משובצים.</p>'}
+      </section>
+      ${lead ? '<button class="btn wide" id="floorReset">🔄 איפוס כל הסידור (משמרת חדשה)</button>' : ''}`;
+  }
+  let modalPos = null;
+  function floorDialogHtml(pid) {
+    const staff = S.state.staff.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'));
+    return `
+      <div class="modal-head"><div><h3>${esc(posName(pid))}</h3><small class="muted">סמנו מי עובד/ת בתפקיד הזה במשמרת</small></div>
+        <button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
+      <ul class="pick">
+        ${staff.map((st) => {
+          const act = S.activePositions(S.state.floor[st.uid]);
+          const on = pid in act;
+          const others = Object.keys(act).filter((k) => k !== pid).map(posName);
+          return `<li><label><input type="checkbox" data-uid="${esc(st.uid)}" ${on ? 'checked' : ''}>
+            <span class="grow"><b>${esc(st.name)}</b><small>${on ? until(act[pid]) : ''}${others.length ? (on ? ' · ' : '') + 'גם: ' + esc(others.join(', ')) : ''}</small></span></label></li>`;
+        }).join('')}
+      </ul>
+      <button class="btn primary wide" data-close>סיום</button>`;
+  }
+  function openFloorPos(pid) { modalPos = pid; openModal(floorDialogHtml(pid), mountFloorDialog); }
+  function mountFloorDialog(root) {
+    root.querySelectorAll('input[data-uid]').forEach((cb) => cb.addEventListener('change', async () => {
+      const uid = cb.dataset.uid;
+      const act = Object.assign({}, S.activePositions(S.state.floor[uid]));
+      if (cb.checked) act[modalPos] = Date.now(); else delete act[modalPos];
+      cb.disabled = true;
+      await run(() => S.setFloor(uid, act));
+      cb.disabled = false;
+    }));
+  }
+  function refreshFloorDialog() {
+    if (!modalPos || $('#modalWrap').hidden) return;
+    const y = $('#modal .modal-card').scrollTop;
+    $('#modal .modal-card').innerHTML = floorDialogHtml(modalPos);
+    mountFloorDialog($('#modal'));
+    $('#modal .modal-card').scrollTop = y;
+  }
+  function mountFloor(root) {
+    if (!can.floor()) return;
+    root.querySelectorAll('[data-pos]').forEach((b) => b.addEventListener('click', () => openFloorPos(b.dataset.pos)));
+    const reset = $('#floorReset', root);
+    if (reset) reset.addEventListener('click', () => openModal(`
+      <div class="modal-head"><h3>לאפס את כל הסידור?</h3><button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
+      <p>כל העובדים יוסרו מכל התפקידים. (גם בלי זה, כל שיבוץ מתאפס לבד אחרי 12 שעות.)</p>
+      <div class="row end"><button class="btn" data-close>ביטול</button><button class="btn danger" id="doReset">איפוס</button></div>`, (m) => {
+      $('#doReset', m).addEventListener('click', async () => {
+        const uids = S.state.staff.map((st) => st.uid).filter((uid) => Object.keys(S.activePositions(S.state.floor[uid])).length);
+        let ok = true;
+        for (const uid of uids) ok = (await run(() => S.setFloor(uid, {}))) && ok;
+        if (ok) toast('הסידור אופס');
+        closeModal();
+      });
+    }));
+  }
+
   // ------------------------------------------------------------------ צוות ותפקידים
   function viewTeam() {
     const me = S.state.user;
@@ -400,6 +499,7 @@
   const ROUTES = {
     '': { title: () => window.STORE_NAME || 'החנות', view: viewHome },
     rooms: { title: () => 'תאי מדידה', view: viewRooms, mount: mountRooms },
+    floor: { title: () => 'סידור רצפה', view: viewFloor, mount: mountFloor },
     team: { title: () => 'צוות ותפקידים', view: viewTeam, mount: mountTeam },
     account: { title: () => 'החשבון שלי', view: viewAccount, mount: mountAccount },
   };
@@ -436,12 +536,15 @@
     }
     document.querySelectorAll('.drawer a[href]').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + route));
     refreshRoomDialog();
+    refreshFloorDialog();
   }
 
   $('#backBtn').addEventListener('click', () => { location.hash = '#'; });
   window.addEventListener('hashchange', () => { closeModal(); if (S.state.user) lastKey = ''; render(); window.scrollTo(0, 0); });
   S.subscribe(render);
   // עדכון "תפוס כבר X דקות" כל חצי דקה
+  // סידור הרצפה: כל דקה, כדי ששיבוצים של יותר מ־12 שעות ייעלמו גם בלי רענון
+  setInterval(() => { if (currentRoute() === 'floor' && S.state.user && $('#modalWrap').hidden) { lastKey = ''; render(); } }, 60000);
   setInterval(() => {
     if (currentRoute() !== 'rooms' || !S.state.user) return;
     document.querySelectorAll('#rooms .room').forEach((el) => { const r = S.state.rooms.find((x) => x.id === el.dataset.id); if (r && r.occupied) el.innerHTML = roomInner(r); });

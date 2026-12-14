@@ -192,3 +192,26 @@ textarea { resize: vertical; }
   transition: .2s ease; max-width: 90vw; text-align: center;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* סידור רצפה */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: var(--bg); border: 1px solid var(--border); border-radius: 99px; padding: 4px 10px; font-size: .88rem; font-weight: 600; }
+.chip small { font-weight: 400; color: var(--muted); margin-inline-start: 4px; }
+.chip.me, .chip.strong { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
+.chip.strong small { color: inherit; opacity: .8; }
+.mine h3 { margin-bottom: 10px; }
+.positions { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px; margin-bottom: 14px; }
+.pos {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 12px; display: grid; gap: 8px; text-align: start; align-content: start;
+}
+button.pos { cursor: pointer; }
+button.pos:hover { border-color: var(--text); }
+.pos.empty-pos { border-style: dashed; }
+.pos-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.count { min-width: 26px; height: 26px; border-radius: 99px; background: var(--bg); display: inline-grid; place-items: center; font-weight: 700; font-size: .85rem; }
+.pick { list-style: none; padding: 0; margin: 0 0 14px; }
+.pick li { border-bottom: 1px solid var(--border); }
+.pick label { display: flex; gap: 12px; align-items: center; padding: 11px 2px; cursor: pointer; }
+.pick input { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--primary); }
+.pick small { color: var(--muted); font-size: .82rem; }
