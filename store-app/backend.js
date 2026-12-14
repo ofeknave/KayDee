@@ -37,12 +37,19 @@
   }
 
   // ------------------------------------------------------------------ מצב מקומי
+  // אחסון בדפדפן; אם הדפדפן חוסם אותו — שומרים בזיכרון בלבד
+  const LS = (() => {
+    try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); return localStorage; } catch (e) {
+      const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } };
+    }
+  })();
+
   function LocalBackend() {
     const KEY = 'store-app:data';
     const SESSION = 'store-app:session';
-    const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } };
+    const load = () => { try { return JSON.parse(LS.getItem(KEY)) || null; } catch (e) { return null; } };
     let db = load() || { users: [], config: null, rooms: [] };
-    const save = () => { localStorage.setItem(KEY, JSON.stringify(db)); publish(); };
+    const save = () => { LS.setItem(KEY, JSON.stringify(db)); publish(); };
 
     async function hash(s) {
       if (crypto.subtle) {
@@ -53,7 +60,7 @@
     }
     const pub = (u) => ({ uid: u.uid, name: u.name, email: u.email, role: u.role || DEFAULT_ROLE, createdAt: u.createdAt });
     function publish() {
-      const uid = localStorage.getItem(SESSION);
+      const uid = LS.getItem(SESSION);
       const u = db.users.find((x) => x.uid === uid);
       state.user = u ? pub(u) : null;
       state.staff = db.users.map(pub);
@@ -82,16 +89,16 @@
           db.config = { ownerUid: u.uid, roomCount: DEFAULT_ROOMS, roles: [] };
           db.rooms = Array.from({ length: DEFAULT_ROOMS }, (_, i) => Object.assign({ id: String(i + 1) }, newRoom(i + 1)));
         }
-        localStorage.setItem(SESSION, u.uid);
+        LS.setItem(SESSION, u.uid);
         save();
       },
       async login(email, pass) {
         const u = db.users.find((x) => x.email === norm(email));
         if (!u || u.pass !== await hash(pass)) throw new Error('המייל או הסיסמה שגויים');
-        localStorage.setItem(SESSION, u.uid);
+        LS.setItem(SESSION, u.uid);
         publish();
       },
-      async logout() { localStorage.removeItem(SESSION); publish(); },
+      async logout() { LS.removeItem(SESSION); publish(); },
       async updateName(name) { const u = db.users.find((x) => x.uid === state.user.uid); u.name = name.trim(); save(); },
       async setRole(uid, role) { db.users.find((x) => x.uid === uid).role = role; save(); },
       async removeStaff(uid) { db.users = db.users.filter((x) => x.uid !== uid); save(); },
