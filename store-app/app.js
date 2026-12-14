@@ -58,7 +58,7 @@
   scrim.addEventListener('click', () => setDrawer(false));
   drawer.addEventListener('click', async (e) => {
     if (e.target.closest('a')) setDrawer(false);
-    if (e.target.closest('#logoutBtn')) { setDrawer(false); await run(() => S.logout(), 'התנתקת'); location.hash = '#/'; }
+    if (e.target.closest('#logoutBtn')) { setDrawer(false); await run(() => S.logout(), 'התנתקת'); location.hash = '#'; }
   });
   function renderDrawer() {
     const u = S.state.user;
@@ -66,14 +66,15 @@
       ? `<div class="who"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span><div><b>${esc(u.name)}</b><small>${esc(roleName(u.role))}</small></div></div>`
       : '';
     $('#drawerAccount').innerHTML = u
-      ? `<a href="#/account" class="drawer-item">👤 <span>החשבון שלי</span></a>
-         <button id="logoutBtn" class="drawer-item">🚪 <span>התנתקות / החלפת משתמש</span></button>`
-      : `<a href="#/login" class="drawer-item">🔑 <span>התחברות</span></a>`;
+      ? `<a href="#account" class="drawer-item">👤 <span>החשבון שלי</span></a>
+         ${S.state.mode === 'claude' ? '' : '<button id="logoutBtn" class="drawer-item">🚪 <span>התנתקות / החלפת משתמש</span></button>'}`
+      : `<a href="#login" class="drawer-item">🔑 <span>התחברות</span></a>`;
   }
 
   // ------------------------------------------------------------------ מסך התחברות
   let authTab = 'login';
   function viewLogin() {
+    if (S.state.mode === 'claude') return viewJoin();
     const first = S.state.mode === 'local' && S.state.staff.length === 0;
     return `
       <section class="auth">
@@ -94,7 +95,24 @@
         ${S.state.mode === 'local' ? '<p class="note">מצב מקומי: המשתמשים והנתונים נשמרים בדפדפן הזה בלבד. לחיבור כל העובדים — ראו README.</p>' : ''}
       </section>`;
   }
+  // ב־claude.ai: מזהים את העובד לפי החשבון שלו ב־Claude — בפעם הראשונה רק בוחרים שם, ומאז זה נשמר
+  function viewJoin() {
+    const im = S.impl || {};
+    return `
+      <section class="auth">
+        <div class="auth-logo">🛍️</div>
+        <h2>${esc(window.STORE_NAME || 'החנות')}</h2>
+        <p class="muted">${im.isOwner ? 'ברוכים הבאים! את/ה בעל/ת האתר, ולכן תיכנס/י כמנהל/ת החנות.' : 'כניסה ראשונה — כתבו את השם שלכם כדי להצטרף לצוות.'}</p>
+        <form id="authForm" class="card form" novalidate>
+          <label>שם מלא<input name="name" autocomplete="name" maxlength="40" required></label>
+          <p class="err" id="authErr" role="alert">${im.canWrite === false ? 'אין לך הרשאת עריכה באתר. בקשו מבעל/ת האתר לשתף אתכם ברמת Contributor.' : ''}</p>
+          <button class="btn primary" type="submit">כניסה</button>
+        </form>
+        <p class="note">החשבון נשמר לפי המשתמש שלך ב־Claude — בפעם הבאה, ומכל מכשיר, תיכנס/י ישר.</p>
+      </section>`;
+  }
   function mountLogin(root) {
+    if (S.state.mode === 'claude') authTab = 'register';
     root.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { authTab = b.dataset.tab; render(); }));
     $('#authForm', root).addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -104,8 +122,8 @@
       try {
         if (authTab === 'register') await S.register(String(f.get('name') || ''), String(f.get('email') || ''), String(f.get('pass') || ''));
         else await S.login(String(f.get('email') || ''), String(f.get('pass') || ''));
-        authTab = 'login'; // בפעם הבאה (אחרי התנתקות) — מסך כניסה
-        if (location.hash === '#/login') location.hash = '#/';
+        if (S.state.mode !== 'claude') authTab = 'login'; // בפעם הבאה (אחרי התנתקות) — מסך כניסה
+        if (location.hash === '#login') location.hash = '#';
       } catch (err) {
         $('#authErr').textContent = err.message || 'משהו השתבש';
         btn.disabled = false;
@@ -123,7 +141,7 @@
     return `
       <p class="hello">שלום, <b>${esc(u.name)}</b> <span class="badge">${esc(roleName(u.role))}</span></p>
       <div class="tiles">
-        ${SECTIONS.map((s) => `<a class="tile" href="#/${s.route}"><span class="tile-icon">${s.icon}</span><b>${s.title}</b><small>${esc(s.desc())}</small></a>`).join('')}
+        ${SECTIONS.map((s) => `<a class="tile" href="#${s.route}"><span class="tile-icon">${s.icon}</span><b>${s.title}</b><small>${esc(s.desc())}</small></a>`).join('')}
       </div>`;
   }
 
@@ -370,12 +388,12 @@
         <p>התפקיד שלי: <span class="badge">${esc(roleName(u.role))}</span></p>
         <form id="nameForm" class="row"><input id="myName" value="${esc(u.name)}" maxlength="40" aria-label="השם שלי" required><button class="btn">שינוי שם</button></form>
       </section>
-      <button class="btn wide" id="accLogout">🚪 התנתקות / החלפת משתמש</button>
-      <p class="note">${S.state.mode === 'local' ? 'מצב מקומי — הנתונים נשמרים בדפדפן הזה בלבד.' : 'מחובר/ת לשרת — הנתונים משותפים לכל הצוות.'}</p>`;
+      ${S.state.mode === 'claude' ? '' : '<button class="btn wide" id="accLogout">🚪 התנתקות / החלפת משתמש</button>'}
+      <p class="note">${S.state.mode === 'local' ? 'מצב מקומי — הנתונים נשמרים בדפדפן הזה בלבד.' : S.state.mode === 'claude' ? 'מחובר/ת דרך החשבון שלך ב־Claude — המשתמש והשינויים שלך נשמרים בשרת ומשותפים לכל הצוות.' : 'מחובר/ת לשרת — הנתונים משותפים לכל הצוות.'}</p>`;
   }
   function mountAccount(root) {
     $('#nameForm', root).addEventListener('submit', (e) => { e.preventDefault(); const v = $('#myName').value.trim(); if (v) run(() => S.updateName(v), 'השם עודכן'); });
-    $('#accLogout', root).addEventListener('click', async () => { await run(() => S.logout(), 'התנתקת'); location.hash = '#/'; });
+    if ($('#accLogout', root)) $('#accLogout', root).addEventListener('click', async () => { await run(() => S.logout(), 'התנתקת'); location.hash = '#'; });
   }
 
   // ------------------------------------------------------------------ ניתוב ורינדור
@@ -404,7 +422,7 @@
       closeModal();
       return;
     }
-    if (route === 'login') { location.replace('#/'); route = ''; }
+    if (route === 'login') { location.replace('#'); route = ''; }
     const r = ROUTES[route] || ROUTES[''];
     $('#pageTitle').textContent = r.title();
     $('#backBtn').hidden = !route || !ROUTES[route];
@@ -416,11 +434,11 @@
       if (r.mount) r.mount(view);
       lastKey = 'r|' + route;
     }
-    document.querySelectorAll('.drawer a[href]').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#/' + route));
+    document.querySelectorAll('.drawer a[href]').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + route));
     refreshRoomDialog();
   }
 
-  $('#backBtn').addEventListener('click', () => { location.hash = '#/'; });
+  $('#backBtn').addEventListener('click', () => { location.hash = '#'; });
   window.addEventListener('hashchange', () => { closeModal(); if (S.state.user) lastKey = ''; render(); window.scrollTo(0, 0); });
   S.subscribe(render);
   // עדכון "תפוס כבר X דקות" כל חצי דקה
