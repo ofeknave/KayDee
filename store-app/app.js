@@ -1,0 +1,434 @@
+(function () {
+  'use strict';
+  const S = window.Store;
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const COLOR_NAMES = { none: 'ללא', blue: 'כחול', green: 'ירוק', yellow: 'צהוב', orange: 'כתום', purple: 'סגול', pink: 'ורוד', teal: 'טורקיז', gray: 'אפור' };
+
+  // ------------------------------------------------------------------ הרשאות
+  const role = () => (S.state.user ? S.state.user.role : null);
+  const can = {
+    assignRoles: () => role() === 'manager',                       // רק מנהל חנות מגדיר תפקידים לעובדים
+    editRoles: () => role() === 'manager' || role() === 'deputy',  // מנהל וסגן מוסיפים תפקידים חדשים
+    roomCount: () => role() === 'manager',                         // רק מנהל משנה את מספר התאים
+    roomLabel: () => role() === 'manager',
+  };
+  // תפקיד שלא קיים (למשל נמחק) או שלא הוגדר — נחשב "מוכרן"
+  const effRole = (id) => (S.state.roles.some((x) => x.id === id) ? id : S.DEFAULT_ROLE);
+  const roleName = (id) => (S.state.roles.find((x) => x.id === effRole(id)) || { name: 'מוכרן' }).name;
+
+  // ------------------------------------------------------------------ כללי
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400);
+  }
+  async function run(fn, okMsg) {
+    try { await fn(); if (okMsg) toast(okMsg); return true; } catch (e) { toast(e.message || 'משהו השתבש'); return false; }
+  }
+  function ago(t) {
+    if (!t) return '';
+    const m = Math.floor((Date.now() - t) / 60000);
+    if (m < 1) return 'עכשיו';
+    if (m < 60) return m + ' ד׳';
+    const h = Math.floor(m / 60);
+    return h + ' ש׳' + (m % 60 ? ' ' + (m % 60) + ' ד׳' : '');
+  }
+  const fmtTime = (t) => (t ? new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+
+  // ------------------------------------------------------------------ מודאל
+  let modalRoom = null;
+  function openModal(html, mount) {
+    $('#modal').innerHTML = `<div class="modal-card" role="dialog" aria-modal="true">${html}</div>`;
+    $('#modalWrap').hidden = false;
+    if (mount) mount($('#modal'));
+  }
+  function closeModal() { $('#modalWrap').hidden = true; $('#modal').innerHTML = ''; modalRoom = null; }
+  $('#modalWrap').addEventListener('click', (e) => { if (e.target.id === 'modalWrap' || e.target.closest('[data-close]')) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modalWrap').hidden) closeModal(); });
+
+  // ------------------------------------------------------------------ תפריט
+  const drawer = $('#drawer'), scrim = $('#scrim');
+  function setDrawer(open) {
+    drawer.classList.toggle('open', open); scrim.hidden = !open;
+    $('#menuBtn').setAttribute('aria-expanded', String(open));
+  }
+  $('#menuBtn').addEventListener('click', () => setDrawer(!drawer.classList.contains('open')));
+  scrim.addEventListener('click', () => setDrawer(false));
+  drawer.addEventListener('click', async (e) => {
+    if (e.target.closest('a')) setDrawer(false);
+    if (e.target.closest('#logoutBtn')) { setDrawer(false); await run(() => S.logout(), 'התנתקת'); location.hash = '#/'; }
+  });
+  function renderDrawer() {
+    const u = S.state.user;
+    $('#drawerUser').innerHTML = u
+      ? `<div class="who"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span><div><b>${esc(u.name)}</b><small>${esc(roleName(u.role))}</small></div></div>`
+      : '';
+    $('#drawerAccount').innerHTML = u
+      ? `<a href="#/account" class="drawer-item">👤 <span>החשבון שלי</span></a>
+         <button id="logoutBtn" class="drawer-item">🚪 <span>התנתקות / החלפת משתמש</span></button>`
+      : `<a href="#/login" class="drawer-item">🔑 <span>התחברות</span></a>`;
+  }
+
+  // ------------------------------------------------------------------ מסך התחברות
+  let authTab = 'login';
+  function viewLogin() {
+    const first = S.state.mode === 'local' && S.state.staff.length === 0;
+    return `
+      <section class="auth">
+        <div class="auth-logo">🛍️</div>
+        <h2>${esc(window.STORE_NAME || 'החנות')}</h2>
+        <p class="muted">${first ? 'ברוכים הבאים! המשתמש הראשון שנרשם הופך למנהל החנות.' : 'התחברו כדי להמשיך'}</p>
+        <div class="seg" role="tablist">
+          <button role="tab" data-tab="login" class="${authTab === 'login' ? 'on' : ''}">התחברות</button>
+          <button role="tab" data-tab="register" class="${authTab === 'register' ? 'on' : ''}">הרשמה</button>
+        </div>
+        <form id="authForm" class="card form" novalidate>
+          ${authTab === 'register' ? '<label>שם מלא<input name="name" autocomplete="name" required></label>' : ''}
+          <label>מייל<input name="email" type="email" autocomplete="email" inputmode="email" dir="ltr" required></label>
+          <label>סיסמה<input name="pass" type="password" autocomplete="${authTab === 'register' ? 'new-password' : 'current-password'}" dir="ltr" required minlength="6"></label>
+          <p class="err" id="authErr" role="alert"></p>
+          <button class="btn primary" type="submit">${authTab === 'register' ? 'יצירת משתמש' : 'כניסה'}</button>
+        </form>
+        ${S.state.mode === 'local' ? '<p class="note">מצב מקומי: המשתמשים והנתונים נשמרים בדפדפן הזה בלבד. לחיבור כל העובדים — ראו README.</p>' : ''}
+      </section>`;
+  }
+  function mountLogin(root) {
+    root.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { authTab = b.dataset.tab; render(); }));
+    $('#authForm', root).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const btn = e.target.querySelector('button[type=submit]');
+      btn.disabled = true; $('#authErr').textContent = '';
+      try {
+        if (authTab === 'register') await S.register(String(f.get('name') || ''), String(f.get('email') || ''), String(f.get('pass') || ''));
+        else await S.login(String(f.get('email') || ''), String(f.get('pass') || ''));
+        authTab = 'login'; // בפעם הבאה (אחרי התנתקות) — מסך כניסה
+        if (location.hash === '#/login') location.hash = '#/';
+      } catch (err) {
+        $('#authErr').textContent = err.message || 'משהו השתבש';
+        btn.disabled = false;
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ דף הבית
+  const SECTIONS = [
+    { route: 'rooms', icon: '🚪', title: 'תאי מדידה', desc: () => { const o = S.state.rooms.filter((r) => r.occupied).length; return `${o} תפוסים מתוך ${S.state.rooms.length}`; } },
+    { route: 'team', icon: '👥', title: 'צוות ותפקידים', desc: () => `${S.state.staff.length} עובדים` },
+  ];
+  function viewHome() {
+    const u = S.state.user;
+    return `
+      <p class="hello">שלום, <b>${esc(u.name)}</b> <span class="badge">${esc(roleName(u.role))}</span></p>
+      <div class="tiles">
+        ${SECTIONS.map((s) => `<a class="tile" href="#/${s.route}"><span class="tile-icon">${s.icon}</span><b>${s.title}</b><small>${esc(s.desc())}</small></a>`).join('')}
+      </div>`;
+  }
+
+  // ------------------------------------------------------------------ תאי מדידה
+  function roomInner(r) {
+    return `<span class="room-num">${r.n}</span>
+      ${r.label ? `<span class="room-label">${esc(r.label)}</span>` : ''}
+      ${r.occupied ? `<span class="room-time">תפוס · ${ago(r.occupiedAt)}</span>` : ''}
+      ${r.note ? '<span class="room-dot" title="יש הערה">📝</span>' : ''}`;
+  }
+  function viewRooms() {
+    const rooms = S.state.rooms;
+    const occ = rooms.filter((r) => r.occupied).length;
+    return `
+      <div class="rooms-head">
+        <div class="stats">
+          <span class="stat free"><b>${rooms.length - occ}</b> פנויים</span>
+          <span class="stat busy"><b>${occ}</b> תפוסים</span>
+        </div>
+        ${can.roomCount() ? '<button class="btn" id="countBtn">⚙️ מספר תאים</button>' : ''}
+      </div>
+      <p class="hint">לחיצה קצרה — סימון תפוס (אדום) / פנוי · לחיצה ארוכה — פרטי התא וצביעה</p>
+      ${rooms.length ? `<div class="rooms" id="rooms">
+        ${rooms.map((r) => `<button class="room c-${r.occupied ? 'busy' : esc(r.color || 'none')}" data-id="${esc(r.id)}" aria-label="תא ${r.n}${r.occupied ? ', תפוס' : ', פנוי'}">${roomInner(r)}</button>`).join('')}
+      </div>` : '<p class="empty">אין עדיין תאים.</p>'}`;
+  }
+
+  function toggleRoom(r) {
+    const occupied = !r.occupied;
+    if (navigator.vibrate) navigator.vibrate(15);
+    run(() => S.updateRoom(r.id, { occupied, occupiedAt: occupied ? Date.now() : null }, occupied ? 'סימן/ה כתפוס' : 'סימן/ה כפנוי'));
+  }
+
+  function mountRooms(root) {
+    const countBtn = $('#countBtn', root);
+    if (countBtn) countBtn.addEventListener('click', openCountDialog);
+  }
+
+  // לחיצה קצרה / ארוכה — עם עכבר, מגע ומקלדת. מאזינים על המסמך כדי שעדכון בזמן אמת לא ישבור לחיצה.
+  const LONG = 500;
+  let press = null;
+  const roomEl = (e) => (currentRoute() === 'rooms' && e.target.closest) ? e.target.closest('#rooms .room') : null;
+  const cancelPress = () => { if (press) { clearTimeout(press.timer); press.el.classList.remove('pressing'); } press = null; };
+  document.addEventListener('pointerdown', (e) => {
+    const el = roomEl(e); if (!el || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    cancelPress();
+    const p = press = { id: el.dataset.id, x: e.clientX, y: e.clientY, long: false, el };
+    el.classList.add('pressing');
+    p.timer = setTimeout(() => {
+      if (press !== p) return;
+      p.long = true; p.el.classList.remove('pressing');
+      if (navigator.vibrate) navigator.vibrate(30);
+      openRoom(p.id);
+    }, LONG);
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12) cancelPress();
+  });
+  document.addEventListener('pointerup', () => {
+    if (!press) return;
+    const p = press; cancelPress();
+    if (!p.long) { const r = S.state.rooms.find((x) => x.id === p.id); if (r) toggleRoom(r); }
+  });
+  document.addEventListener('pointercancel', cancelPress);
+  document.addEventListener('contextmenu', (e) => { if (roomEl(e)) e.preventDefault(); });
+  document.addEventListener('click', (e) => { // מקלדת: Enter/רווח = לחיצה קצרה
+    if (e.detail !== 0) return;
+    const el = roomEl(e); if (!el) return;
+    const r = S.state.rooms.find((x) => x.id === el.dataset.id); if (r) toggleRoom(r);
+  });
+  document.addEventListener('keydown', (e) => { // מקלדת: i / Shift+Enter / מקש תפריט = לחיצה ארוכה
+    const el = roomEl(e);
+    if (el && (e.key === 'i' || e.key === 'ContextMenu' || (e.key === 'Enter' && e.shiftKey))) { e.preventDefault(); openRoom(el.dataset.id); }
+  });
+
+  function roomDialogHtml(r) {
+    const log = (r.log || []).slice().reverse();
+    return `
+      <div class="modal-head">
+        <span class="room mini c-${r.occupied ? 'busy' : esc(r.color || 'none')}"><span class="room-num">${r.n}</span></span>
+        <div><h3>תא ${r.n}${r.label ? ' · ' + esc(r.label) : ''}</h3>
+        <small class="muted">${r.occupied ? `🔴 תפוס מאז ${fmtTime(r.occupiedAt)} (${ago(r.occupiedAt)})` : '🟢 פנוי'}</small></div>
+        <button class="icon-btn" data-close aria-label="סגירה">✕</button>
+      </div>
+      <dl class="info">
+        <dt>מספר תא</dt><dd>${r.n}</dd>
+        <dt>מצב</dt><dd>${r.occupied ? 'תפוס — יש אנשים בתא' : 'פנוי'}</dd>
+        <dt>צבע</dt><dd>${COLOR_NAMES[r.color || 'none'] || '—'}</dd>
+        <dt>עדכון אחרון</dt><dd>${fmtTime(r.updatedAt)}${r.updatedByName ? ' · ' + esc(r.updatedByName) : ''}</dd>
+      </dl>
+      <button class="btn ${r.occupied ? '' : 'danger'} wide" id="rToggle">${r.occupied ? '🟢 סימון כפנוי' : '🔴 סימון כתפוס'}</button>
+      <h4>צבע התא</h4>
+      <div class="swatches" role="radiogroup" aria-label="צבע">
+        ${S.COLORS.map((c) => `<button class="swatch c-${c} ${(r.color || 'none') === c ? 'on' : ''}" data-color="${c}" role="radio" aria-checked="${(r.color || 'none') === c}" title="${COLOR_NAMES[c]}"><span>${COLOR_NAMES[c]}</span></button>`).join('')}
+      </div>
+      ${r.occupied ? '<p class="note">הצבע יוצג אחרי שהתא יסומן כפנוי (בזמן שהוא תפוס הוא אדום).</p>' : ''}
+      ${can.roomLabel() ? `<h4>שם / תיאור לתא</h4><div class="row"><input id="rLabel" maxlength="24" placeholder="למשל: נגיש, VIP" value="${esc(r.label || '')}"><button class="btn" id="rLabelSave">שמירה</button></div>` : ''}
+      <h4>הערה</h4>
+      <div class="row"><textarea id="rNote" rows="2" maxlength="200" placeholder="למשל: מראה סדוקה">${esc(r.note || '')}</textarea><button class="btn" id="rNoteSave">שמירה</button></div>
+      <h4>היסטוריה</h4>
+      ${log.length ? `<ul class="log">${log.map((l) => `<li><span>${esc(l.by)} ${esc(l.a)}</span><small>${fmtTime(l.t)}</small></li>`).join('')}</ul>` : '<p class="muted">אין עדיין פעולות.</p>'}`;
+  }
+  function openRoom(id) {
+    const r = S.state.rooms.find((x) => x.id === id);
+    if (!r) return;
+    modalRoom = id;
+    openModal(roomDialogHtml(r), mountRoomDialog);
+  }
+  function mountRoomDialog(root) {
+    const r = () => S.state.rooms.find((x) => x.id === modalRoom);
+    $('#rToggle', root).addEventListener('click', () => toggleRoom(r()));
+    root.querySelectorAll('[data-color]').forEach((b) => b.addEventListener('click', () => {
+      const c = b.dataset.color;
+      if (!S.COLORS.includes(c) || c === (r().color || 'none')) return;
+      run(() => S.updateRoom(modalRoom, { color: c }, 'צבע/ה ב' + COLOR_NAMES[c]));
+    }));
+    $('#rNoteSave', root).addEventListener('click', () => run(() => S.updateRoom(modalRoom, { note: $('#rNote').value.trim() }, 'עדכן/ה הערה'), 'ההערה נשמרה'));
+    const ls = $('#rLabelSave', root);
+    if (ls) ls.addEventListener('click', () => run(() => S.updateRoom(modalRoom, { label: $('#rLabel').value.trim() }, 'שינה/תה את שם התא'), 'נשמר'));
+  }
+  function refreshRoomDialog() {
+    if (!modalRoom) return;
+    const r = S.state.rooms.find((x) => x.id === modalRoom);
+    if (!r) { closeModal(); return; }
+    // שומרים טקסט שהמשתמש באמצע להקליד
+    const note = $('#rNote'), label = $('#rLabel');
+    const keep = { note: note && note.value, label: label && label.value, focus: document.activeElement && document.activeElement.id };
+    $('#modal .modal-card').innerHTML = roomDialogHtml(r);
+    mountRoomDialog($('#modal'));
+    if (keep.note != null && keep.note !== (r.note || '') && keep.focus === 'rNote') $('#rNote').value = keep.note;
+    if (keep.label != null && $('#rLabel') && keep.focus === 'rLabel') $('#rLabel').value = keep.label;
+    if (keep.focus && $('#' + keep.focus)) $('#' + keep.focus).focus();
+  }
+
+  function openCountDialog() {
+    let n = S.state.rooms.length || 6;
+    openModal(`
+      <div class="modal-head"><h3>מספר תאי מדידה</h3><button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
+      <div class="stepper">
+        <button class="icon-btn big" id="cPlus" aria-label="הוספה">+</button>
+        <input id="cVal" type="number" inputmode="numeric" min="1" max="${S.MAX_ROOMS}" value="${n}" aria-label="מספר תאים">
+        <button class="icon-btn big" id="cMinus" aria-label="הורדה">−</button>
+      </div>
+      <p class="note" id="cWarn"></p>
+      <button class="btn primary wide" id="cSave">שמירה</button>`, (root) => {
+      const inp = $('#cVal', root);
+      const clamp = (v) => Math.max(1, Math.min(S.MAX_ROOMS, Math.round(Number(v) || 1)));
+      const warn = () => {
+        const v = clamp(inp.value);
+        const lost = S.state.rooms.filter((r) => r.n > v);
+        $('#cWarn', root).textContent = lost.length ? `התאים ${lost.map((r) => r.n).join(', ')} יימחקו${lost.some((r) => r.occupied) ? ' (חלקם תפוסים!)' : ''}` : '';
+      };
+      $('#cPlus', root).addEventListener('click', () => { inp.value = clamp(+inp.value + 1); warn(); });
+      $('#cMinus', root).addEventListener('click', () => { inp.value = clamp(+inp.value - 1); warn(); });
+      inp.addEventListener('input', warn);
+      $('#cSave', root).addEventListener('click', async () => {
+        const v = clamp(inp.value);
+        if (await run(() => S.setRoomCount(v), `עכשיו יש ${v} תאים`)) closeModal();
+      });
+    });
+  }
+
+  // ------------------------------------------------------------------ צוות ותפקידים
+  function viewTeam() {
+    const me = S.state.user;
+    const staff = S.state.staff.slice().sort((a, b) => (a.uid === me.uid ? -1 : b.uid === me.uid ? 1 : (a.name || '').localeCompare(b.name || '', 'he')));
+    return `
+      <section class="card">
+        <h3>עובדים</h3>
+        ${can.assignRoles() ? '<p class="muted small">כמנהל/ת חנות אפשר לקבוע את התפקיד של כל עובד. עובד חדש מקבל אוטומטית "מוכרן".</p>' : '<p class="muted small">רק מנהל החנות יכול לשנות תפקידים.</p>'}
+        <ul class="staff">
+          ${staff.map((s) => `
+            <li>
+              <span class="avatar">${esc((s.name || '?').trim().charAt(0))}</span>
+              <div class="grow"><b>${esc(s.name)}${s.uid === me.uid ? ' (אני)' : ''}</b><small dir="ltr">${esc(s.email)}</small></div>
+              ${can.assignRoles()
+                ? `<select data-uid="${esc(s.uid)}" aria-label="תפקיד של ${esc(s.name)}">${S.state.roles.map((r) => `<option value="${esc(r.id)}" ${effRole(s.role) === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+                   ${s.uid !== me.uid ? `<button class="icon-btn" data-remove="${esc(s.uid)}" aria-label="הסרת ${esc(s.name)}" title="הסרה מהצוות">🗑️</button>` : ''}`
+                : `<span class="badge">${esc(roleName(s.role))}</span>`}
+            </li>`).join('')}
+        </ul>
+      </section>
+      <section class="card">
+        <h3>תפקידים</h3>
+        <ul class="roles">
+          ${S.state.roles.map((r) => `<li><span>${esc(r.name)}</span><small class="muted">${S.state.staff.filter((s) => effRole(s.role) === r.id).length} עובדים</small>
+            ${!r.builtin && can.editRoles() ? `<button class="icon-btn" data-delrole="${esc(r.id)}" aria-label="מחיקת התפקיד ${esc(r.name)}">🗑️</button>` : ''}</li>`).join('')}
+        </ul>
+        ${can.editRoles() ? `
+          <form id="roleForm" class="row">
+            <input id="roleName" maxlength="24" placeholder="שם תפקיד חדש, למשל: קופאי" required>
+            <button class="btn primary">הוספה</button>
+          </form>` : '<p class="muted small">רק מנהל וסגן מנהל יכולים להוסיף תפקידים.</p>'}
+      </section>`;
+  }
+  function mountTeam(root) {
+    root.querySelectorAll('select[data-uid]').forEach((sel) => sel.addEventListener('change', async () => {
+      const uid = sel.dataset.uid, newRole = sel.value;
+      const managers = S.state.staff.filter((s) => s.role === 'manager');
+      if (uid === S.state.user.uid && newRole !== 'manager' && managers.length <= 1) {
+        toast('אי אפשר — את/ה המנהל/ת היחיד/ה. קודם מנו מנהל נוסף.'); sel.value = 'manager'; return;
+      }
+      const name = (S.state.staff.find((s) => s.uid === uid) || {}).name;
+      await run(() => S.setRole(uid, newRole), `${name}: ${roleName(newRole)}`);
+    }));
+    root.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => {
+      const s = S.state.staff.find((x) => x.uid === b.dataset.remove);
+      openModal(`<div class="modal-head"><h3>הסרת ${esc(s.name)}?</h3><button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
+        <p>העובד/ת יוסר/ו מרשימת הצוות.${S.state.mode === 'firebase' ? ' אם יתחבר/ו שוב — יחזרו כמוכרן.' : ''}</p>
+        <div class="row end"><button class="btn" data-close>ביטול</button><button class="btn danger" id="doRemove">הסרה</button></div>`, (m) => {
+        $('#doRemove', m).addEventListener('click', async () => { if (await run(() => S.removeStaff(s.uid), 'הוסר')) closeModal(); });
+      });
+    }));
+    const form = $('#roleForm', root);
+    if (form) form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = $('#roleName').value.trim();
+      if (!name) return;
+      if (S.state.roles.some((r) => r.name === name)) { toast('כבר יש תפקיד בשם הזה'); return; }
+      const custom = S.state.roles.filter((r) => !r.builtin).map(({ id, name: n }) => ({ id, name: n }));
+      custom.push({ id: 'r_' + Date.now().toString(36), name });
+      await run(() => S.saveRoles(custom), `התפקיד "${name}" נוסף`);
+    });
+    root.querySelectorAll('[data-delrole]').forEach((b) => b.addEventListener('click', () => {
+      const r = S.state.roles.find((x) => x.id === b.dataset.delrole);
+      const n = S.state.staff.filter((s) => s.role === r.id).length;
+      openModal(`<div class="modal-head"><h3>מחיקת התפקיד "${esc(r.name)}"?</h3><button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
+        <p>${n ? `${n} עובדים בתפקיד הזה יוצגו כ"מוכרן".` : 'אין עובדים בתפקיד הזה.'}</p>
+        <div class="row end"><button class="btn" data-close>ביטול</button><button class="btn danger" id="doDel">מחיקה</button></div>`, (m) => {
+        $('#doDel', m).addEventListener('click', async () => {
+          const custom = S.state.roles.filter((x) => !x.builtin && x.id !== r.id).map(({ id, name }) => ({ id, name }));
+          if (await run(() => S.saveRoles(custom), 'התפקיד נמחק')) closeModal();
+        });
+      });
+    }));
+  }
+
+  // ------------------------------------------------------------------ חשבון
+  function viewAccount() {
+    const u = S.state.user;
+    return `
+      <section class="card">
+        <div class="who big"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span><div><b>${esc(u.name)}</b><small dir="ltr">${esc(u.email)}</small></div></div>
+        <p>התפקיד שלי: <span class="badge">${esc(roleName(u.role))}</span></p>
+        <form id="nameForm" class="row"><input id="myName" value="${esc(u.name)}" maxlength="40" aria-label="השם שלי" required><button class="btn">שינוי שם</button></form>
+      </section>
+      <button class="btn wide" id="accLogout">🚪 התנתקות / החלפת משתמש</button>
+      <p class="note">${S.state.mode === 'local' ? 'מצב מקומי — הנתונים נשמרים בדפדפן הזה בלבד.' : 'מחובר/ת לשרת — הנתונים משותפים לכל הצוות.'}</p>`;
+  }
+  function mountAccount(root) {
+    $('#nameForm', root).addEventListener('submit', (e) => { e.preventDefault(); const v = $('#myName').value.trim(); if (v) run(() => S.updateName(v), 'השם עודכן'); });
+    $('#accLogout', root).addEventListener('click', async () => { await run(() => S.logout(), 'התנתקת'); location.hash = '#/'; });
+  }
+
+  // ------------------------------------------------------------------ ניתוב ורינדור
+  const ROUTES = {
+    '': { title: () => window.STORE_NAME || 'החנות', view: viewHome },
+    rooms: { title: () => 'תאי מדידה', view: viewRooms, mount: mountRooms },
+    team: { title: () => 'צוות ותפקידים', view: viewTeam, mount: mountTeam },
+    account: { title: () => 'החשבון שלי', view: viewAccount, mount: mountAccount },
+  };
+  const currentRoute = () => (location.hash.replace(/^#\/?/, '').split('?')[0]);
+
+  let lastKey = '';
+  function render() {
+    const st = S.state;
+    renderDrawer();
+    const view = $('#view');
+    document.body.classList.toggle('logged-out', !st.user);
+    if (!st.ready) { view.innerHTML = '<p class="empty">טוען…</p>'; return; }
+    if (st.loadError) { view.innerHTML = `<p class="empty">${esc(st.loadError)}</p>`; return; }
+    let route = currentRoute();
+    // בלי משתמש מחובר — מסך ההתחברות (בפעם הראשונה וגם אחרי התנתקות). אחרי שמתחברים, ההתחברות נמצאת רק בתפריט.
+    if (!st.user) {
+      $('#pageTitle').textContent = window.STORE_NAME || 'החנות';
+      const key = 'login|' + authTab + '|' + st.staff.length;
+      if (key !== lastKey || !$('#authForm')) { view.innerHTML = viewLogin(); mountLogin(view); lastKey = key; }
+      closeModal();
+      return;
+    }
+    if (route === 'login') { location.replace('#/'); route = ''; }
+    const r = ROUTES[route] || ROUTES[''];
+    $('#pageTitle').textContent = r.title();
+    $('#backBtn').hidden = !route || !ROUTES[route];
+    // לא מרנדרים מחדש תוך כדי הקלדה בשדה בדף
+    const active = document.activeElement;
+    const typing = active && view.contains(active) && /^(INPUT|TEXTAREA)$/.test(active.tagName) && lastKey === 'r|' + route;
+    if (!typing) {
+      view.innerHTML = r.view();
+      if (r.mount) r.mount(view);
+      lastKey = 'r|' + route;
+    }
+    document.querySelectorAll('.drawer a[href]').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#/' + route));
+    refreshRoomDialog();
+  }
+
+  $('#backBtn').addEventListener('click', () => { location.hash = '#/'; });
+  window.addEventListener('hashchange', () => { closeModal(); if (S.state.user) lastKey = ''; render(); window.scrollTo(0, 0); });
+  S.subscribe(render);
+  // עדכון "תפוס כבר X דקות" כל חצי דקה
+  setInterval(() => {
+    if (currentRoute() !== 'rooms' || !S.state.user) return;
+    document.querySelectorAll('#rooms .room').forEach((el) => { const r = S.state.rooms.find((x) => x.id === el.dataset.id); if (r && r.occupied) el.innerHTML = roomInner(r); });
+  }, 30000);
+  render();
+  S.start();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

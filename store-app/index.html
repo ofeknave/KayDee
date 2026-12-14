@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <title>ניהול חנות</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="logged-out">
+  <header class="topbar">
+    <button id="backBtn" class="icon-btn" aria-label="חזרה" hidden>→</button>
+    <h1 id="pageTitle">ניהול חנות</h1>
+    <span class="spacer"></span>
+    <button id="menuBtn" class="icon-btn" aria-label="תפריט" aria-expanded="false" aria-controls="drawer">☰</button>
+  </header>
+
+  <div id="scrim" class="scrim" hidden></div>
+  <aside id="drawer" class="drawer" aria-label="תפריט">
+    <div id="drawerUser" class="drawer-head"></div>
+    <nav class="drawer-nav">
+      <a href="#/" class="drawer-item">🏠 <span>ראשי</span></a>
+      <a href="#/rooms" class="drawer-item">🚪 <span>תאי מדידה</span></a>
+      <a href="#/team" class="drawer-item">👥 <span>צוות ותפקידים</span></a>
+    </nav>
+    <div id="drawerAccount" class="drawer-account"></div>
+  </aside>
+
+  <main id="view"></main>
+
+  <div id="modalWrap" class="modal-wrap" hidden><div id="modal"></div></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="backend.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

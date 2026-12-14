@@ -1,11 +1,12 @@
 name: Deploy daily-app website
 
-# מעלה את התיקייה daily-app ל־GitHub Pages בכל עדכון של main
+# מעלה ל־GitHub Pages בכל עדכון של main: daily-app בכתובת הראשית, store-app בכתובת /store/
 on:
   push:
     branches: [main]
     paths:
       - 'daily-app/**'
+      - 'store-app/**'
       - '.github/workflows/deploy-daily-app.yml'
   workflow_dispatch:
 
@@ -27,8 +28,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Assemble site
+        run: |
+          mkdir -p _site
+          cp -r daily-app/. _site/
+          mkdir -p _site/store
+          cp -r store-app/. _site/store/
+          rm -f _site/store/README.md _site/store/firestore.rules
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: daily-app
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

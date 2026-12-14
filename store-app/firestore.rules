@@ -1,0 +1,50 @@
+rules_version = '2';
+// כללי האבטחה של אתר החנות — מדביקים ב־Firebase Console → Firestore Database → Rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function staffDoc() { return /databases/$(database)/documents/staff/$(request.auth.uid); }
+    function isStaff() { return signedIn() && exists(staffDoc()); }
+    function myRole() { return get(staffDoc()).data.role; }
+    function isManager() { return isStaff() && myRole() == 'manager'; }
+    function isDeputyUp() { return isStaff() && myRole() in ['manager', 'deputy']; }
+    function storeCfg() { return get(/databases/$(database)/documents/config/store).data; }
+    // צבעים מותרים לתא — אין אדום (אדום = תפוס)
+    function okColor(c) { return c in ['none', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'teal', 'gray']; }
+
+    // הגדרות החנות: מי שיצר/ה אותן ראשון/ה הוא/היא הבעלים (מנהל/ת החנות הראשון/ה)
+    match /config/store {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      // מנהל: הכל (חוץ מהחלפת הבעלים). סגן מנהל: רק רשימת התפקידים.
+      allow update: if (isManager() && request.resource.data.ownerUid == resource.data.ownerUid)
+        || (isDeputyUp() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['roles', 'updatedAt']));
+    }
+
+    // עובדים ותפקידים
+    match /staff/{uid} {
+      allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
+      // עובד/ת חדש/ה נרשם/ת תמיד כ"מוכרן"; רק בעל/ת החנות נרשם/ת כמנהל/ת
+      allow create: if signedIn() && request.auth.uid == uid
+        && (request.resource.data.role == 'seller'
+            || (request.resource.data.role == 'manager' && storeCfg().ownerUid == request.auth.uid));
+      // כל אחד/ת יכול/ה לשנות את השם שלו/ה, אבל לא את התפקיד. רק מנהל/ת חנות קובע/ת תפקידים.
+      allow update: if isManager()
+        || (signedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role);
+      allow delete: if isManager();
+    }
+
+    // תאי מדידה
+    match /rooms/{roomId} {
+      allow read: if isStaff();
+      // רק מנהל/ת משנה את מספר התאים (יצירה ומחיקה)
+      allow create, delete: if isManager();
+      // כל העובדים: סימון תפוס/פנוי, צבע (לא אדום), הערה. מנהל/ת גם שם לתא.
+      allow update: if isStaff() && okColor(request.resource.data.color)
+        && request.resource.data.n == resource.data.n
+        && (isManager()
+            || request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['occupied', 'occupiedAt', 'color', 'note', 'log', 'updatedAt', 'updatedBy', 'updatedByName']));
+    }
+  }
+}
