@@ -17,7 +17,9 @@
   };
   // תפקיד שלא קיים (למשל נמחק) או שלא הוגדר — נחשב "מוכרן"
   const effRole = (id) => (S.state.roles.some((x) => x.id === id) ? id : S.DEFAULT_ROLE);
-  const roleName = (id) => (S.state.roles.find((x) => x.id === effRole(id)) || { name: 'מוכרן' }).name;
+  const isViewer = () => !!(S.state.user && S.state.user.viewer);
+  const viewerMsg = 'צפייה בלבד — כדי לסמן תאים בקשו מבעל/ת האתר הרשאת עריכה';
+  const roleName = (id) => id === '__viewer' ? 'צפייה בלבד' : (S.state.roles.find((x) => x.id === effRole(id)) || { name: 'מוכרן' }).name;
 
   // ------------------------------------------------------------------ כללי
   function toast(msg) {
@@ -175,13 +177,20 @@
         </div>
         ${can.roomCount() ? '<button class="btn" id="countBtn">⚙️ מספר תאים</button>' : ''}
       </div>
+      ${syncNote()}
       <p class="hint">לחיצה קצרה — סימון תפוס (אדום) / פנוי · לחיצה ארוכה — פרטי התא וצביעה · הטיימר מראה כמה זמן התא תפוס, ואחרי 5 דקות התא מהבהב</p>
       ${rooms.length ? `<div class="rooms" id="rooms">
         ${rooms.map((r) => `<button class="${roomClass(r)}" data-id="${esc(r.id)}" aria-label="תא ${r.n}${r.occupied ? ', תפוס' : ', פנוי'}">${roomInner(r)}</button>`).join('')}
       </div>` : '<p class="empty">אין עדיין תאים.</p>'}`;
   }
 
+  function syncNote() {
+    const m = S.state.mode;
+    if (m === 'local') return '<p class="sync off">⚠️ מצב מקומי — התאים נשמרים רק במכשיר הזה ולא מסונכרנים לשאר הצוות</p>';
+    return `<p class="sync on">🟢 מסונכרן בזמן אמת — כל הצוות רואה את אותם תאים${isViewer() ? ' · צפייה בלבד' : ''}</p>`;
+  }
   function toggleRoom(r) {
+    if (isViewer()) { toast(viewerMsg); return; }
     const occupied = !r.occupied;
     if (navigator.vibrate) navigator.vibrate(15);
     run(() => S.updateRoom(r.id, { occupied, occupiedAt: occupied ? Date.now() : null }, occupied ? 'סימן/ה כתפוס' : 'סימן/ה כפנוי'));
@@ -257,6 +266,7 @@
       ${log.length ? `<ul class="log">${log.map((l) => `<li><span>${esc(l.by)} ${esc(l.a)}</span><small>${fmtTime(l.t)}</small></li>`).join('')}</ul>` : '<p class="muted">אין עדיין פעולות.</p>'}`;
   }
   function openRoom(id) {
+    if (isViewer()) { toast(viewerMsg); return; }
     const r = S.state.rooms.find((x) => x.id === id);
     if (!r) return;
     modalRoom = id;
@@ -495,13 +505,13 @@
       <section class="card">
         <div class="who big"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span><div><b>${esc(u.name)}</b><small dir="ltr">${esc(u.email)}</small></div></div>
         <p>התפקיד שלי: <span class="badge">${esc(roleName(u.role))}</span></p>
-        <form id="nameForm" class="row"><input id="myName" value="${esc(u.name)}" maxlength="40" aria-label="השם שלי" required><button class="btn">שינוי שם</button></form>
+        ${u.viewer ? `<p class="note">${viewerMsg}.</p>` : `<form id="nameForm" class="row"><input id="myName" value="${esc(u.name)}" maxlength="40" aria-label="השם שלי" required><button class="btn">שינוי שם</button></form>`}
       </section>
       ${S.state.mode === 'claude' ? '' : '<button class="btn wide" id="accLogout">🚪 התנתקות / החלפת משתמש</button>'}
       <p class="note">${S.state.mode === 'local' ? 'מצב מקומי — הנתונים נשמרים בדפדפן הזה בלבד.' : S.state.mode === 'claude' ? 'מחובר/ת דרך החשבון שלך ב־Claude — המשתמש והשינויים שלך נשמרים בשרת ומשותפים לכל הצוות.' : 'מחובר/ת לשרת — הנתונים משותפים לכל הצוות.'}</p>`;
   }
   function mountAccount(root) {
-    $('#nameForm', root).addEventListener('submit', (e) => { e.preventDefault(); const v = $('#myName').value.trim(); if (v) run(() => S.updateName(v), 'השם עודכן'); });
+    if ($('#nameForm', root)) $('#nameForm', root).addEventListener('submit', (e) => { e.preventDefault(); const v = $('#myName').value.trim(); if (v) run(() => S.updateName(v), 'השם עודכן'); });
     if ($('#accLogout', root)) $('#accLogout', root).addEventListener('click', async () => { await run(() => S.logout(), 'התנתקת'); location.hash = '#'; });
   }
 

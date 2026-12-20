@@ -222,3 +222,7 @@ button.pos:hover { border-color: var(--text); }
 @keyframes room-blink { 0% { opacity: 1; } 100% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .room.overdue { animation-duration: 2s; } }
 .dlg-timer { font-variant-numeric: tabular-nums; }
+
+.sync { font-size: .85rem; font-weight: 600; margin: 10px 0 0; padding: 6px 10px; border-radius: 10px; display: inline-block; }
+.sync.on { background: rgba(34, 163, 90, .12); color: var(--c-green); }
+.sync.off { background: rgba(245, 158, 11, .15); color: #b45309; }

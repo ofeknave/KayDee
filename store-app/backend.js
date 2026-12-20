@@ -258,8 +258,10 @@
 
     function publish() {
       if (!(gotStaff && gotCfg)) return;
-      const me = state.staff.find((x) => x.uid === meId);
-      state.user = me ? Object.assign({}, me, { role: me.role || DEFAULT_ROLE }) : null;
+      const me = meId && state.staff.find((x) => x.uid === meId);
+      // מי שלא יכול לכתוב ועוד לא בצוות — נכנס במצב צפייה: רואה את התאים והסידור בזמן אמת, בלי לשנות
+      state.user = me ? Object.assign({}, me, { role: me.role || DEFAULT_ROLE })
+        : canWrite === false ? { uid: meId || '__viewer', name: 'צופה', email: '', role: '__viewer', viewer: true } : null;
       state.ready = true;
       emit();
     }
@@ -332,11 +334,11 @@
     for (let i = 0; i < 40 && !(c && typeof c.use === 'function'); i++) { await new Promise((r) => setTimeout(r, 250)); c = window.claude; }
     if (!c || typeof c.use !== 'function') return null;
     const [db, user] = await Promise.all([c.use('db').catch(() => null), c.use('user').catch(() => null)]);
-    if (!db || !user) return null;
-    const meId = await user.id().catch(() => null);
-    if (!meId) return null;
-    const isOwner = (await user.isOwner().catch(() => false)) || false;
-    let canWrite = await (user.can ? user.can('data.write') : Promise.resolve(null)).catch(() => null);
+    if (!db) return null;
+    // גם מי שלא מזוהה או בלי הרשאת עריכה רואה את אותם נתונים מהשרת (בצפייה בלבד) — אף פעם לא נתונים מקומיים נפרדים
+    const meId = user ? await user.id().catch(() => null) : null;
+    const isOwner = (user && (await user.isOwner().catch(() => false))) || false;
+    let canWrite = meId ? await (user.can ? user.can('data.write') : Promise.resolve(null)).catch(() => null) : false;
     if (isOwner) canWrite = true;
     return ClaudeBackend(db, user, meId, isOwner, canWrite);
   }
