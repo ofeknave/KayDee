@@ -148,10 +148,20 @@
   }
 
   // ------------------------------------------------------------------ תאי מדידה
+  // טיימר: כמה זמן התא תפוס, בדיוק עד השנייה. אחרי 5 דקות התא מהבהב.
+  const LONG_STAY = 5 * 60 * 1000;
+  const elapsed = (t) => Math.max(0, Date.now() - (t || Date.now()));
+  function timer(t) {
+    const sec = Math.floor(elapsed(t) / 1000);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), ss = String(sec % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+  }
+  const overdue = (r) => r.occupied && elapsed(r.occupiedAt) >= LONG_STAY;
+  function roomClass(r) { return `room c-${r.occupied ? 'busy' : esc(r.color || 'none')}${overdue(r) ? ' overdue' : ''}`; }
   function roomInner(r) {
     return `<span class="room-num">${r.n}</span>
       ${r.label ? `<span class="room-label">${esc(r.label)}</span>` : ''}
-      ${r.occupied ? `<span class="room-time">תפוס · ${ago(r.occupiedAt)}</span>` : ''}
+      ${r.occupied ? `<span class="room-time" data-since="${Number(r.occupiedAt) || ''}" dir="ltr">${timer(r.occupiedAt)}</span>` : ''}
       ${r.note ? '<span class="room-dot" title="יש הערה">📝</span>' : ''}`;
   }
   function viewRooms() {
@@ -165,9 +175,9 @@
         </div>
         ${can.roomCount() ? '<button class="btn" id="countBtn">⚙️ מספר תאים</button>' : ''}
       </div>
-      <p class="hint">לחיצה קצרה — סימון תפוס (אדום) / פנוי · לחיצה ארוכה — פרטי התא וצביעה</p>
+      <p class="hint">לחיצה קצרה — סימון תפוס (אדום) / פנוי · לחיצה ארוכה — פרטי התא וצביעה · הטיימר מראה כמה זמן התא תפוס, ואחרי 5 דקות התא מהבהב</p>
       ${rooms.length ? `<div class="rooms" id="rooms">
-        ${rooms.map((r) => `<button class="room c-${r.occupied ? 'busy' : esc(r.color || 'none')}" data-id="${esc(r.id)}" aria-label="תא ${r.n}${r.occupied ? ', תפוס' : ', פנוי'}">${roomInner(r)}</button>`).join('')}
+        ${rooms.map((r) => `<button class="${roomClass(r)}" data-id="${esc(r.id)}" aria-label="תא ${r.n}${r.occupied ? ', תפוס' : ', פנוי'}">${roomInner(r)}</button>`).join('')}
       </div>` : '<p class="empty">אין עדיין תאים.</p>'}`;
   }
 
@@ -225,7 +235,7 @@
       <div class="modal-head">
         <span class="room mini c-${r.occupied ? 'busy' : esc(r.color || 'none')}"><span class="room-num">${r.n}</span></span>
         <div><h3>תא ${r.n}${r.label ? ' · ' + esc(r.label) : ''}</h3>
-        <small class="muted">${r.occupied ? `🔴 תפוס מאז ${fmtTime(r.occupiedAt)} (${ago(r.occupiedAt)})` : '🟢 פנוי'}</small></div>
+        <small class="muted">${r.occupied ? `🔴 תפוס מאז ${fmtTime(r.occupiedAt)} · <b class="dlg-timer" data-since="${Number(r.occupiedAt) || ''}" dir="ltr">${timer(r.occupiedAt)}</b>` : '🟢 פנוי'}</small></div>
         <button class="icon-btn" data-close aria-label="סגירה">✕</button>
       </div>
       <dl class="info">
@@ -542,13 +552,17 @@
   $('#backBtn').addEventListener('click', () => { location.hash = '#'; });
   window.addEventListener('hashchange', () => { closeModal(); if (S.state.user) lastKey = ''; render(); window.scrollTo(0, 0); });
   S.subscribe(render);
-  // עדכון "תפוס כבר X דקות" כל חצי דקה
   // סידור הרצפה: כל דקה, כדי ששיבוצים של יותר מ־12 שעות ייעלמו גם בלי רענון
   setInterval(() => { if (currentRoute() === 'floor' && S.state.user && $('#modalWrap').hidden) { lastKey = ''; render(); } }, 60000);
+  // טיימרים של תאי המדידה: כל שנייה, בלי לרנדר מחדש את הדף
   setInterval(() => {
     if (currentRoute() !== 'rooms' || !S.state.user) return;
-    document.querySelectorAll('#rooms .room').forEach((el) => { const r = S.state.rooms.find((x) => x.id === el.dataset.id); if (r && r.occupied) el.innerHTML = roomInner(r); });
-  }, 30000);
+    document.querySelectorAll('[data-since]').forEach((el) => { const t = Number(el.dataset.since); if (t) el.textContent = timer(t); });
+    document.querySelectorAll('#rooms .room').forEach((el) => {
+      const r = S.state.rooms.find((x) => x.id === el.dataset.id);
+      el.classList.toggle('overdue', !!(r && overdue(r)));
+    });
+  }, 500);
   render();
   S.start();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

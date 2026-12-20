@@ -215,3 +215,10 @@ button.pos:hover { border-color: var(--text); }
 .pick label { display: flex; gap: 12px; align-items: center; padding: 11px 2px; cursor: pointer; }
 .pick input { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--primary); }
 .pick small { color: var(--muted); font-size: .82rem; }
+
+/* טיימר בתא תפוס, והבהוב אחרי 5 דקות */
+.room-time { font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.room.overdue { animation: room-blink 1s steps(2, jump-none) infinite; box-shadow: 0 0 0 4px rgba(229, 57, 53, .35); }
+@keyframes room-blink { 0% { opacity: 1; } 100% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .room.overdue { animation-duration: 2s; } }
+.dlg-timer { font-variant-numeric: tabular-nums; }
