@@ -260,3 +260,21 @@ button.pos:hover { border-color: var(--accent); }
 .pick label { display: flex; gap: 12px; align-items: center; padding: 12px 2px; cursor: pointer; }
 .pick input { width: 24px; height: 24px; flex-shrink: 0; accent-color: var(--accent); }
 .pick small { color: var(--muted); font-size: .82rem; }
+
+/* ---------- חנויות ---------- */
+.store-switch { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; padding: 12px 16px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); text-decoration: none; }
+.store-switch b { flex: 1; font-weight: 700; }
+.store-switch small { color: var(--accent); font-weight: 600; }
+.store-switch:hover { border-color: var(--accent); }
+.stores { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 10px; }
+.store-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+.store-row.on { border-color: var(--accent); background: var(--accent-soft); }
+.store-row .tile-icon { font-size: 1.6rem; }
+.store-row b { display: block; font-size: 1.08rem; }
+.store-row small { color: var(--muted); }
+.row.between { justify-content: space-between; align-items: center; }
+.row.between h3 { margin: 0; }
+.admin-store select { flex: 1; min-width: 0; background: var(--card-2); }
+.admin-store .chips { margin-bottom: 8px; }
+.chip-x { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0 0 0 2px; margin-inline-start: 6px; opacity: .7; }
+.chip-x:hover { opacity: 1; }
