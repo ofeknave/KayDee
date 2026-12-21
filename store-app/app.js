@@ -143,7 +143,8 @@
   function viewHome() {
     const u = S.state.user;
     return `
-      <p class="hello">שלום, <b>${esc(u.name)}</b> <span class="badge">${esc(roleName(u.role))}</span></p>
+      <h2 class="hello">שלום, ${esc(u.name)}</h2>
+      <p class="muted"><span class="badge">${esc(roleName(u.role))}</span>&nbsp; מה עושים במשמרת היום?</p>
       <div class="tiles">
         ${SECTIONS.map((s) => `<a class="tile" href="#${s.route}"><span class="tile-icon">${s.icon}</span><b>${s.title}</b><small>${esc(s.desc())}</small></a>`).join('')}
       </div>`;
