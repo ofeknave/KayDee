@@ -178,11 +178,11 @@ textarea { resize: vertical; }
 .c-teal { background: var(--c-teal); border-color: var(--c-teal); color: #032420; }
 .c-gray { background: var(--c-gray); border-color: var(--c-gray); color: #fff; }
 
-/* טיימר בתא תפוס, והבהוב אחרי 5 דקות */
+/* טיימר בתא תפוס; אחרי 10 דקות רק מספר התא מהבהב */
 .room-time { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
-.room.overdue { animation: room-blink 1s steps(2, jump-none) infinite; box-shadow: 0 0 0 4px rgba(239, 59, 59, .4), 0 8px 24px rgba(239, 59, 59, .35); }
-@keyframes room-blink { 0% { opacity: 1; } 100% { opacity: .3; } }
-@media (prefers-reduced-motion: reduce) { .room.overdue { animation-duration: 2s; } }
+.room.overdue .room-num { animation: room-blink 1s steps(2, jump-none) infinite; }
+@keyframes room-blink { 0% { opacity: 1; } 100% { opacity: .15; } }
+@media (prefers-reduced-motion: reduce) { .room.overdue .room-num { animation-duration: 2s; } }
 .dlg-timer { font-variant-numeric: tabular-nums; color: var(--text); }
 
 .sync { font-size: .88rem; font-weight: 600; margin: 12px 0 0; padding: 8px 14px; border-radius: 14px; display: inline-block; }
