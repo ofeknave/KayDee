@@ -151,8 +151,8 @@
   }
 
   // ------------------------------------------------------------------ תאי מדידה
-  // טיימר: כמה זמן התא תפוס, בדיוק עד השנייה. אחרי 5 דקות התא מהבהב.
-  const LONG_STAY = 5 * 60 * 1000;
+  // טיימר: כמה זמן התא תפוס, בדיוק עד השנייה. אחרי 10 דקות מספר התא מהבהב.
+  const LONG_STAY = 10 * 60 * 1000;
   const elapsed = (t) => Math.max(0, Date.now() - (t || Date.now()));
   function timer(t) {
     const sec = Math.floor(elapsed(t) / 1000);
@@ -179,7 +179,7 @@
         ${can.roomCount() ? '<button class="btn" id="countBtn">⚙️ מספר תאים</button>' : ''}
       </div>
       ${syncNote()}
-      <p class="hint">לחיצה קצרה — סימון תפוס (אדום) / פנוי · לחיצה ארוכה — פרטי התא וצביעה · הטיימר מראה כמה זמן התא תפוס, ואחרי 5 דקות התא מהבהב</p>
+      <p class="hint">לחיצה קצרה — סימון תפוס (אדום) / פנוי · לחיצה ארוכה — פרטי התא וצביעה · הטיימר מראה כמה זמן התא תפוס, ואחרי 10 דקות מספר התא מהבהב</p>
       ${rooms.length ? `<div class="rooms" id="rooms">
         ${rooms.map((r) => `<button class="${roomClass(r)}" data-id="${esc(r.id)}" aria-label="תא ${r.n}${r.occupied ? ', תפוס' : ', פנוי'}">${roomInner(r)}</button>`).join('')}
       </div>` : '<p class="empty">אין עדיין תאים.</p>'}`;
