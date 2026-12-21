@@ -198,7 +198,8 @@
         'auth/invalid-credential': 'המייל או הסיסמה שגויים', 'auth/wrong-password': 'המייל או הסיסמה שגויים', 'auth/user-not-found': 'המייל או הסיסמה שגויים',
         'auth/email-already-in-use': 'כבר יש משתמש עם המייל הזה', 'auth/invalid-email': 'כתובת המייל לא תקינה',
         'auth/weak-password': 'הסיסמה צריכה להכיל לפחות 6 תווים', 'auth/too-many-requests': 'יותר מדי ניסיונות — נסו שוב בעוד כמה דקות',
-        'auth/network-request-failed': 'אין חיבור לאינטרנט', 'permission-denied': 'אין לך הרשאה לפעולה הזו',
+        'auth/network-request-failed': 'אין חיבור לאינטרנט',
+        'auth/configuration-not-found': 'ההתחברות עוד לא הופעלה ב־Firebase (Authentication → Get started)', 'auth/operation-not-allowed': 'התחברות עם מייל וסיסמה לא מופעלת ב־Firebase (Authentication → Sign-in method → Email/Password)', 'permission-denied': 'אין לך הרשאה לפעולה הזו',
       };
       return new Error(map[c] || 'משהו השתבש, נסו שוב');
     }
@@ -356,8 +357,8 @@
     setRoomCount: call('setRoomCount'), setFloor: call('setFloor'), updateRoom: call('updateRoom'),
     async start() {
       try {
-        if (cfg && cfg.apiKey) impl = FirebaseBackend(cfg);
-        else impl = (await tryClaude()) || LocalBackend();
+        // בתוך claude.ai — מסד הנתונים של Claude; באתר עצמו (GitHub Pages) — Firebase; בלי שניהם — מקומי
+        impl = (await tryClaude()) || (cfg && cfg.apiKey ? FirebaseBackend(cfg) : LocalBackend());
         state.mode = impl.mode;
         await impl.init();
       } catch (e) { console.error(e); state.loadError = 'לא הצלחנו להתחבר לשרת. בדקו את החיבור לאינטרנט ורעננו.'; state.ready = true; emit(); }
