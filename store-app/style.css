@@ -40,6 +40,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .topbar h1 { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -.01em; }
 .spacer { flex: 1; }
 body.logged-out #menuBtn, body.logged-out #backBtn { display: none; }
+body.logged-out .topbar h1 { visibility: hidden; } /* במסך ההתחברות השם כבר מופיע בגדול */
 .icon-btn {
   border: 1px solid var(--border); background: var(--card); border-radius: 50%;
   min-width: 46px; height: 46px; font-size: 1.15rem; cursor: pointer; flex-shrink: 0; color: var(--text);
