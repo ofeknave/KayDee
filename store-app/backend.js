@@ -1,8 +1,17 @@
-/* שכבת הנתונים: אותו ממשק בשני מצבים.
-   - מקומי (localStorage) — כשאין הגדרות Firebase. מסתנכרן בין לשוניות באותו דפדפן.
-   - Firebase (Auth + Firestore) — כל העובדים רואים את אותם נתונים בזמן אמת. ההרשאות נאכפות ב־firestore.rules.
+/* שכבת הנתונים — כמה חנויות, ובכל חנות: צוות ותפקידים, תאי מדידה וסידור רצפה.
+   אותה לוגיקה בשלושה מצבים, דרך "מתאם" של קריאה/כתיבה:
+   - Firebase (Auth + Firestore) — באתר עצמו (GitHub Pages). ההרשאות נאכפות ב־firestore.rules.
+   - claude.ai — מסד הנתונים של ה־Artifact; כל אחד מזוהה לפי החשבון שלו ב־Claude.
+   - מקומי (localStorage) — לניסיון בלבד.
 
-   state = { ready, user, staff: [], roles: [], rooms: [], floor: {uid: {positions}}, config }  */
+   מבנה:
+     users/{uid}                  — שם ומייל של כל משתמש
+     stores/{sid}                 — חנות: שם, מספר תאים, תפקידים נוספים
+     stores/{sid}/staff/{uid}     — עובד בחנות ותפקידו
+     stores/{sid}/rooms/{n}       — תא מדידה
+     stores/{sid}/floor/{uid}     — סידור רצפה
+   תפקיד dev (לפי המייל ב־config.js; בתוך claude.ai — בעל/ת ה־Artifact) הוא הכי גבוה:
+   מוסיף חנויות, קובע מנהלים בכל חנות ויכול הכל בכל חנות. */
 (function () {
   'use strict';
 
@@ -14,11 +23,10 @@
     { id: 'manager', name: 'מנהל חנות', builtin: true },
   ];
   const DEFAULT_ROLE = 'seller';
-  // צבעים לתאים — בלי אדום (אדום שמור ל"תפוס")
   const COLORS = ['none', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'teal', 'gray'];
   const DEFAULT_ROOMS = 6;
   const MAX_ROOMS = 60;
-  // סידור רצפה: תפקידי משמרת. כל שיבוץ מתאפס לבד אחרי 12 שעות.
+  const LOG_MAX = 20;
   const FLOOR_POSITIONS = [
     { id: 'disp_w', name: 'פיזורי נשים' },
     { id: 'disp_m', name: 'פיזורי גברים' },
@@ -30,191 +38,362 @@
     { id: 'registers', name: 'קופות' },
   ];
   const FLOOR_TTL = 12 * 60 * 60 * 1000;
-  // מחזיר רק שיבוצים שעוד לא עברו 12 שעות: { positionId: זמן השיבוץ }
+  const DEV_EMAILS = (window.DEV_EMAILS || []).map((e) => String(e).trim().toLowerCase());
+
   function activePositions(entry, now = Date.now()) {
     const out = {};
     Object.entries((entry && entry.positions) || {}).forEach(([k, t]) => { if (typeof t === 'number' && now - t < FLOOR_TTL) out[k] = t; });
     return out;
   }
-  const floorDoc = (positions, who) => ({ positions: activePositions({ positions }), updatedAt: Date.now(), updatedBy: who.uid, updatedByName: who.name });
-  const LOG_MAX = 20;
-
-  const listeners = new Set();
-  const state = { ready: false, mode: 'local', user: null, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {}, config: {} };
-  const emit = () => listeners.forEach((fn) => fn(state));
+  const mergeRoles = (custom) => BUILTIN_ROLES.concat((custom || []).filter((r) => r && r.id && !BUILTIN_ROLES.some((b) => b.id === r.id)));
+  const newRoom = (n) => ({ n, label: '', occupied: false, occupiedAt: null, color: 'none', note: '', log: [], updatedAt: Date.now(), updatedBy: '', updatedByName: '' });
   const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-
-  function mergeRoles(custom) {
-    return BUILTIN_ROLES.concat((custom || []).filter((r) => r && r.id && !BUILTIN_ROLES.some((b) => b.id === r.id)));
-  }
-  function roomPatch(room, patch, who, action) {
-    const log = (room.log || []).concat(action ? [{ t: Date.now(), by: who.name, a: action }] : []).slice(-LOG_MAX);
-    return Object.assign({}, patch, { log, updatedAt: Date.now(), updatedBy: who.uid, updatedByName: who.name });
-  }
-  function newRoom(n) {
-    return { n, label: '', occupied: false, occupiedAt: null, color: 'none', note: '', log: [], updatedAt: Date.now(), updatedBy: '', updatedByName: '' };
-  }
-
-  // ------------------------------------------------------------------ מצב מקומי
-  // אחסון בדפדפן; אם הדפדפן חוסם אותו — שומרים בזיכרון בלבד
   const LS = (() => {
     try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); return localStorage; } catch (e) {
       const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } };
     }
   })();
 
-  function LocalBackend() {
-    const KEY = 'store-app:data';
-    const SESSION = 'store-app:session';
-    const load = () => { try { return JSON.parse(LS.getItem(KEY)) || null; } catch (e) { return null; } };
-    let db = load() || { users: [], config: null, rooms: [] };
-    db.floor = db.floor || {};
-    const save = () => { LS.setItem(KEY, JSON.stringify(db)); publish(); };
+  const listeners = new Set();
+  const state = {
+    ready: false, mode: 'local', user: null, needsName: false, loadError: '',
+    stores: [], storeId: null, storeStaff: {}, memberOf: {}, users: [],
+    config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {},
+  };
+  const emit = () => listeners.forEach((fn) => fn(state));
 
+  const ERRORS = {
+    'auth/invalid-credential': 'המייל או הסיסמה שגויים', 'auth/wrong-password': 'המייל או הסיסמה שגויים', 'auth/user-not-found': 'המייל או הסיסמה שגויים',
+    'auth/email-already-in-use': 'כבר יש משתמש עם המייל הזה', 'auth/invalid-email': 'כתובת המייל לא תקינה',
+    'auth/weak-password': 'הסיסמה צריכה להכיל לפחות 6 תווים', 'auth/too-many-requests': 'יותר מדי ניסיונות — נסו שוב בעוד כמה דקות',
+    'auth/network-request-failed': 'אין חיבור לאינטרנט',
+    'auth/configuration-not-found': 'ההתחברות עוד לא הופעלה ב־Firebase (Authentication → Get started)',
+    'auth/operation-not-allowed': 'התחברות עם מייל וסיסמה לא מופעלת ב־Firebase (Authentication → Sign-in method → Email/Password)',
+    'permission-denied': 'אין לך הרשאה לפעולה הזו (אם הכללים ב־Firebase לא עודכנו — עדכנו אותם)',
+    invalid_argument: 'אין לך הרשאת עריכה — בקשו מבעל/ת האתר לשתף אתכם כ־Contributor',
+    quota_exceeded: 'נגמר המקום במסד הנתונים',
+  };
+  const toErr = (e) => (e instanceof Error && !e.code ? e : new Error(ERRORS[e && e.code] || 'משהו השתבש — בדקו את החיבור ונסו שוב'));
+  const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { console.error(e); throw toErr(e); } };
+
+  // ------------------------------------------------------------------ מתאמים
+  // watchDoc(path, cb(data|null, meta), onErr), watchCol(path, cb([{id,...}], meta), onErr),
+  // get(path) → {data, fromCache}, getCol(path) → {docs, fromCache}, set, update, del
+  function LocalAdapter() {
+    const KEY = 'store-app:docs';
+    const load = () => { try { return JSON.parse(LS.getItem(KEY)) || {}; } catch (e) { return {}; } };
+    let docs = load();
+    const watchers = new Set();
+    const meta = { fromCache: false };
+    const segs = (p) => p.split('/').length;
+    const clone = (d) => JSON.parse(JSON.stringify(d));
+    const colOf = (path) => Object.keys(docs).filter((k) => k.startsWith(path + '/') && segs(k) === segs(path) + 1).sort()
+      .map((k) => Object.assign({ id: k.split('/').pop() }, clone(docs[k])));
+    const docOf = (path) => (path in docs ? clone(docs[path]) : null);
+    const notify = () => setTimeout(() => watchers.forEach((w) => w()), 0);
+    const save = () => { LS.setItem(KEY, JSON.stringify(docs)); notify(); };
+    window.addEventListener('storage', (e) => { if (e.key === KEY) { docs = load(); notify(); } });
+    const watch = (fn) => { watchers.add(fn); setTimeout(() => watchers.has(fn) && fn(), 0); return () => watchers.delete(fn); };
+    return {
+      watchDoc: (path, cb) => watch(() => cb(docOf(path), meta)),
+      watchCol: (path, cb) => watch(() => cb(colOf(path), meta)),
+      get: async (path) => ({ data: docOf(path), fromCache: false }),
+      getCol: async (path) => ({ docs: colOf(path), fromCache: false }),
+      set: async (path, data) => { docs[path] = clone(data); save(); },
+      update: async (path, data) => { if (!(path in docs)) throw new Error('המסמך לא קיים'); docs[path] = Object.assign({}, docs[path], clone(data)); save(); },
+      del: async (path) => { delete docs[path]; save(); },
+    };
+  }
+  function FirebaseAdapter(fs, db) {
+    const ref = (p) => fs.doc(db, p);
+    const rows = (qs) => qs.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+    return {
+      watchDoc: (path, cb, err) => fs.onSnapshot(ref(path), (s) => cb(s.exists() ? s.data() : null, s.metadata), err || console.error),
+      watchCol: (path, cb, err) => fs.onSnapshot(fs.collection(db, path), (qs) => cb(rows(qs), qs.metadata), err || console.error),
+      get: async (path) => { const s = await fs.getDoc(ref(path)); return { data: s.exists() ? s.data() : null, fromCache: s.metadata.fromCache }; },
+      getCol: async (path) => { const qs = await fs.getDocs(fs.collection(db, path)); return { docs: rows(qs), fromCache: qs.metadata.fromCache }; },
+      set: (path, data) => fs.setDoc(ref(path), data),
+      update: (path, data) => fs.updateDoc(ref(path), data),
+      del: (path) => fs.deleteDoc(ref(path)),
+    };
+  }
+  function ClaudeAdapter(db) {
+    const plain = (d) => JSON.parse(JSON.stringify(d || {}));
+    const rows = (qs) => qs.docs.map((d) => Object.assign({ id: d.id }, plain(d.data())));
+    return {
+      watchDoc: (path, cb, err) => db.doc(path).onSnapshot((s) => cb(s.exists ? plain(s.data()) : null, s.metadata), err || console.error),
+      watchCol: (path, cb, err) => db.collection(path).onSnapshot((qs) => cb(rows(qs), qs.metadata), err || console.error),
+      get: async (path) => { const s = await db.doc(path).get(); return { data: s.exists ? plain(s.data()) : null, fromCache: !!(s.metadata && s.metadata.fromCache) }; },
+      getCol: async (path) => { const qs = await db.collection(path).get(); return { docs: rows(qs), fromCache: !!(qs.metadata && qs.metadata.fromCache) }; },
+      set: (path, data) => db.doc(path).set(data),
+      update: (path, data) => db.doc(path).update(data),
+      del: (path) => db.doc(path).delete(),
+    };
+  }
+
+  // ------------------------------------------------------------------ הלוגיקה המשותפת
+  function Core(A) {
+    let me = null;           // { uid, email, isDev, canWrite }
+    let profile = null, profileLoaded = false, storesLoaded = false, migrated = false;
+    const base = [];         // מנויים שחיים כל זמן החיבור
+    const storeSubs = [];    // מנויים של החנות הנבחרת
+    const memberSubs = {};   // לכל חנות: מסמך העובד שלי (ל־dev — כל הצוות)
+    const memberLoaded = {};
+    let loadTimer = null;
+    const off = (arr) => { arr.splice(0).forEach((u) => { try { u(); } catch (e) { /* ignore */ } }); };
+    const sp = (sid, rest) => 'stores/' + sid + (rest ? '/' + rest : '');
+    const selKey = () => 'store-app:store:' + (me ? me.uid : '');
+
+    function reset() {
+      off(base); off(storeSubs);
+      Object.keys(memberSubs).forEach((k) => { try { memberSubs[k](); } catch (e) { /* ignore */ } delete memberSubs[k]; delete memberLoaded[k]; });
+      clearTimeout(loadTimer);
+      profile = null; profileLoaded = storesLoaded = false;
+      Object.assign(state, { ready: false, user: null, needsName: false, loadError: '', stores: [], storeId: null, storeStaff: {}, memberOf: {}, users: [], config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {} });
+    }
+    const membersReady = () => state.stores.every((s) => memberLoaded[s.id]);
+    const canOpen = (sid) => me && (me.isDev || me.canWrite === false || !!state.memberOf[sid]);
+
+    function compute() {
+      if (!me) { state.user = null; return; }
+      if (!profileLoaded || !storesLoaded || !membersReady()) return;
+      const sid = state.storeId;
+      const member = sid ? state.memberOf[sid] : null;
+      if (!profile && me.canWrite === false) {
+        state.user = { uid: me.uid, name: 'צופה', email: '', role: '__viewer', viewer: true, isDev: false };
+        state.needsName = false;
+      } else if (!profile) {
+        state.user = null; state.needsName = true;
+      } else {
+        state.needsName = false;
+        state.user = {
+          uid: me.uid, name: profile.name || '', email: profile.email || me.email || '', isDev: !!me.isDev, viewer: false,
+          role: me.isDev ? 'dev' : member ? (member.role || DEFAULT_ROLE) : null,
+        };
+      }
+      clearTimeout(loadTimer);
+      state.loadError = '';
+      state.ready = true;
+    }
+    const publish = () => { compute(); emit(); };
+
+    function autoSelect() {
+      if (!storesLoaded || !membersReady()) return;
+      const ids = state.stores.map((s) => s.id);
+      if (state.storeId && ids.includes(state.storeId) && canOpen(state.storeId)) return;
+      const saved = LS.getItem(selKey());
+      if (saved && ids.includes(saved) && canOpen(saved)) { selectStore(saved); return; }
+      const mine = ids.filter((sid) => state.memberOf[sid]);
+      if (mine.length === 1) selectStore(mine[0]);
+      else if (ids.length === 1 && canOpen(ids[0])) selectStore(ids[0]);
+      else if (state.storeId) selectStore(null);
+    }
+
+    function syncMembers() {
+      const ids = state.stores.map((s) => s.id);
+      Object.keys(memberSubs).forEach((sid) => {
+        if (ids.includes(sid)) return;
+        memberSubs[sid](); delete memberSubs[sid]; delete memberLoaded[sid]; delete state.memberOf[sid]; delete state.storeStaff[sid];
+      });
+      ids.forEach((sid) => {
+        if (memberSubs[sid]) return;
+        const got = (mine) => {
+          if (mine) state.memberOf[sid] = mine; else delete state.memberOf[sid];
+          memberLoaded[sid] = true;
+          autoSelect(); publish();
+        };
+        if (me.isDev) {
+          memberSubs[sid] = A.watchCol(sp(sid, 'staff'), (list) => { state.storeStaff[sid] = list; got(list.find((x) => x.id === me.uid)); },
+            () => { memberLoaded[sid] = true; publish(); });
+        } else if (me.canWrite === false) {
+          memberSubs[sid] = () => {}; memberLoaded[sid] = true;
+        } else {
+          memberSubs[sid] = A.watchDoc(sp(sid, 'staff/' + me.uid), (d) => got(d), () => got(null));
+        }
+      });
+    }
+
+    function selectStore(sid) {
+      off(storeSubs);
+      Object.assign(state, { storeId: sid || null, config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {} });
+      if (me) { if (sid) LS.setItem(selKey(), sid); else LS.removeItem(selKey()); }
+      if (sid) {
+        storeSubs.push(A.watchDoc(sp(sid), (d) => { state.config = d || {}; state.roles = mergeRoles(state.config.roles); publish(); }));
+        storeSubs.push(A.watchCol(sp(sid, 'staff'), (list) => { state.staff = list.map((x) => Object.assign({ uid: x.id }, x)); publish(); }));
+        storeSubs.push(A.watchCol(sp(sid, 'rooms'), (list) => { state.rooms = list.sort((a, b) => a.n - b.n); emit(); }));
+        storeSubs.push(A.watchCol(sp(sid, 'floor'), (list) => { state.floor = {}; list.forEach((x) => { state.floor[x.id] = x; }); emit(); }));
+      }
+      publish();
+    }
+
+    // העברת הנתונים מהגרסה הקודמת (חנות אחת) לחנות הראשונה — פעם אחת, על ידי ה־dev. הנתונים הישנים נשארים במקומם.
+    async function migrateLegacy() {
+      if (migrated || !me.isDev) return;
+      migrated = true;
+      const st = await A.getCol('stores');
+      if (st.fromCache || st.docs.length) return;
+      const legacy = await A.get('config/store').catch(() => ({ data: null, fromCache: true }));
+      if (legacy.fromCache || !legacy.data) return;
+      const sid = 'main', L = legacy.data;
+      for (const coll of ['staff', 'rooms', 'floor']) {
+        const c = await A.getCol(coll).catch(() => ({ docs: [] }));
+        for (const d of c.docs) {
+          const body = Object.assign({}, d); delete body.id;
+          await A.set(sp(sid, coll + '/' + d.id), body);
+          if (coll === 'staff') {
+            const u = await A.get('users/' + d.id).catch(() => ({ data: {} }));
+            if (!u.data) await A.set('users/' + d.id, { name: body.name || '', email: body.email || '', createdAt: body.createdAt || Date.now() });
+          }
+        }
+      }
+      // מסמך החנות אחרון — כך שהחנות מופיעה רק כשהכל כבר הועתק
+      await A.set(sp(sid), { name: window.STORE_NAME || 'החנות שלי', roomCount: L.roomCount || DEFAULT_ROOMS, roles: L.roles || [], createdAt: Date.now(), createdBy: me.uid, migrated: true });
+    }
+
+    const who = () => ({ uid: me.uid, name: (state.user && state.user.name) || '' });
+    const roomPatch = (room, patch, action) => {
+      const w = who();
+      const log = ((room && room.log) || []).concat(action ? [{ t: Date.now(), by: w.name, a: action }] : []).slice(-LOG_MAX);
+      return Object.assign({}, patch, { log, updatedAt: Date.now(), updatedBy: w.uid, updatedByName: w.name });
+    };
+    const need = () => { if (!state.storeId) throw new Error('לא נבחרה חנות'); return state.storeId; };
+
+    return {
+      signedIn(info) {
+        reset();
+        me = info;
+        loadTimer = setTimeout(() => { if (me && !state.ready) { state.loadError = 'הנתונים עוד לא נטענו — בדקו את החיבור לאינטרנט.'; state.ready = true; emit(); } }, 12000);
+        base.push(A.watchDoc('users/' + me.uid, (d) => { profile = d; profileLoaded = true; publish(); }, () => { profileLoaded = true; publish(); }));
+        base.push(A.watchCol('stores', (list, meta) => {
+          state.stores = list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          storesLoaded = true;
+          syncMembers(); autoSelect(); publish();
+          if (me.isDev && !list.length && !(meta && meta.fromCache)) migrateLegacy().catch((e) => console.error(e));
+        }, (e) => { console.error(e); storesLoaded = true; publish(); }));
+        if (me.isDev) base.push(A.watchCol('users', (list) => { state.users = list.map((u) => Object.assign({ uid: u.id }, u)); emit(); }));
+      },
+      signedOut() { reset(); me = null; state.ready = true; emit(); },
+      selectStore(sid) { if (sid && !canOpen(sid)) throw new Error('אין לך גישה לחנות הזו'); selectStore(sid); },
+      saveProfile: wrap((name, email) => A.set('users/' + me.uid, { name: String(name).trim(), email: email || me.email || '', createdAt: Date.now() })),
+      updateName: wrap(async (name) => {
+        name = name.trim();
+        await A.update('users/' + me.uid, { name });
+        for (const sid of Object.keys(state.memberOf)) await A.update(sp(sid, 'staff/' + me.uid), { name });
+      }),
+      joinStore: wrap(async (sid) => {
+        await A.set(sp(sid, 'staff/' + me.uid), { name: state.user.name, email: state.user.email || '', role: DEFAULT_ROLE, createdAt: Date.now() });
+        state.memberOf[sid] = { role: DEFAULT_ROLE };
+        selectStore(sid);
+      }),
+      leaveStore: wrap(async (sid) => {
+        await A.del(sp(sid, 'staff/' + me.uid));
+        await A.del(sp(sid, 'floor/' + me.uid)).catch(() => {});
+        if (state.storeId === sid) selectStore(null);
+      }),
+      // ---- dev
+      createStore: wrap(async (name) => {
+        const sid = 's' + rid(10);
+        await A.set(sp(sid), { name: name.trim(), roomCount: DEFAULT_ROOMS, roles: [], createdAt: Date.now(), createdBy: me.uid });
+        for (let i = 1; i <= DEFAULT_ROOMS; i++) await A.set(sp(sid, 'rooms/' + i), newRoom(i));
+        return sid;
+      }),
+      renameStore: wrap((sid, name) => A.update(sp(sid), { name: name.trim(), updatedAt: Date.now() })),
+      deleteStore: wrap(async (sid) => {
+        if (state.storeId === sid) selectStore(null);
+        for (const coll of ['rooms', 'floor', 'staff']) {
+          const c = await A.getCol(sp(sid, coll));
+          for (const d of c.docs) await A.del(sp(sid, coll + '/' + d.id));
+        }
+        await A.del(sp(sid));
+      }),
+      setStoreRole: wrap(async (sid, uid, role) => {
+        const cur = (state.storeStaff[sid] || []).find((x) => x.id === uid);
+        if (cur) return A.update(sp(sid, 'staff/' + uid), { role });
+        const u = state.users.find((x) => x.uid === uid) || {};
+        return A.set(sp(sid, 'staff/' + uid), { name: u.name || '', email: u.email || '', role, createdAt: Date.now() });
+      }),
+      // ---- בתוך החנות הנבחרת
+      setRole: wrap((uid, role) => A.update(sp(need(), 'staff/' + uid), { role })),
+      removeStaff: wrap(async (uid) => { const sid = need(); await A.del(sp(sid, 'staff/' + uid)); await A.del(sp(sid, 'floor/' + uid)).catch(() => {}); }),
+      saveRoles: wrap((custom) => A.update(sp(need()), { roles: custom, updatedAt: Date.now() })),
+      setRoomCount: wrap(async (n) => {
+        const sid = need();
+        for (const r of state.rooms.filter((x) => x.n > n)) await A.del(sp(sid, 'rooms/' + r.id));
+        for (let i = 1; i <= n; i++) if (!state.rooms.some((r) => r.n === i)) await A.set(sp(sid, 'rooms/' + i), newRoom(i));
+        await A.update(sp(sid), { roomCount: n, updatedAt: Date.now() });
+      }),
+      updateRoom: wrap((id, patch, action) => A.update(sp(need(), 'rooms/' + id), roomPatch(state.rooms.find((x) => x.id === id), patch, action))),
+      setFloor: wrap((uid, positions) => A.set(sp(need(), 'floor/' + uid), {
+        positions: activePositions({ positions }), updatedAt: Date.now(), updatedBy: me.uid, updatedByName: who().name,
+      })),
+    };
+  }
+
+  // ------------------------------------------------------------------ התחברות
+  function LocalAuth(core) {
+    const KEY = 'store-app:auth', SESSION = 'store-app:session';
+    const load = () => { try { return JSON.parse(LS.getItem(KEY)) || []; } catch (e) { return []; } };
     async function hash(s) {
       if (crypto.subtle) {
         const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('store-app|' + s));
         return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
       }
-      let h = 5381; for (const c of s) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return 'x' + h; // גיבוי לדפדפנים ישנים
+      let h = 5381; for (const c of s) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return 'x' + h;
     }
-    const pub = (u) => ({ uid: u.uid, name: u.name, email: u.email, role: u.role || DEFAULT_ROLE, createdAt: u.createdAt });
-    function publish() {
-      const uid = LS.getItem(SESSION);
-      const u = db.users.find((x) => x.uid === uid);
-      state.user = u ? pub(u) : null;
-      state.staff = db.users.map(pub);
-      state.config = db.config || {};
-      state.roles = mergeRoles(db.config && db.config.roles);
-      state.rooms = db.rooms.slice().sort((a, b) => a.n - b.n);
-      state.floor = db.floor || {};
-      state.ready = true;
-      emit();
-    }
-    window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === SESSION) { db = load() || db; publish(); } });
-
     const norm = (e) => String(e || '').trim().toLowerCase();
+    const start = (u) => core.signedIn({ uid: u.uid, email: u.email, isDev: DEV_EMAILS.includes(u.email), canWrite: true });
     return {
       mode: 'local',
-      init() { publish(); },
+      async init() {
+        const u = load().find((x) => x.uid === LS.getItem(SESSION));
+        if (u) start(u); else core.signedOut();
+      },
       async register(name, email, pass) {
         email = norm(email);
         if (!name.trim()) throw new Error('צריך למלא שם');
         if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('כתובת המייל לא תקינה');
         if (pass.length < 6) throw new Error('הסיסמה צריכה להכיל לפחות 6 תווים');
-        if (db.users.some((u) => u.email === email)) throw new Error('כבר יש משתמש עם המייל הזה');
-        const first = db.users.length === 0; // המשתמש הראשון הוא מנהל החנות
-        const u = { uid: 'u' + rid(10), name: name.trim(), email, pass: await hash(pass), role: first ? 'manager' : DEFAULT_ROLE, createdAt: Date.now() };
-        db.users.push(u);
-        if (!db.config) {
-          db.config = { ownerUid: u.uid, roomCount: DEFAULT_ROOMS, roles: [] };
-          db.rooms = Array.from({ length: DEFAULT_ROOMS }, (_, i) => Object.assign({ id: String(i + 1) }, newRoom(i + 1)));
-        }
+        const all = load();
+        if (all.some((u) => u.email === email)) throw new Error('כבר יש משתמש עם המייל הזה');
+        const u = { uid: 'u' + rid(10), email, pass: await hash(pass) };
+        LS.setItem(KEY, JSON.stringify(all.concat([u])));
         LS.setItem(SESSION, u.uid);
-        save();
+        start(u);
+        await core.saveProfile(name, email);
       },
       async login(email, pass) {
-        const u = db.users.find((x) => x.email === norm(email));
+        const u = load().find((x) => x.email === norm(email));
         if (!u || u.pass !== await hash(pass)) throw new Error('המייל או הסיסמה שגויים');
         LS.setItem(SESSION, u.uid);
-        publish();
+        start(u);
       },
-      async logout() { LS.removeItem(SESSION); publish(); },
-      async updateName(name) { const u = db.users.find((x) => x.uid === state.user.uid); u.name = name.trim(); save(); },
-      async setRole(uid, role) { db.users.find((x) => x.uid === uid).role = role; save(); },
-      async removeStaff(uid) { db.users = db.users.filter((x) => x.uid !== uid); save(); },
-      async saveRoles(custom) { db.config.roles = custom; save(); },
-      async setRoomCount(n) {
-        db.config.roomCount = n;
-        db.rooms = db.rooms.filter((r) => r.n <= n);
-        for (let i = 1; i <= n; i++) if (!db.rooms.some((r) => r.n === i)) db.rooms.push(Object.assign({ id: String(i) }, newRoom(i)));
-        save();
-      },
-      async setFloor(uid, positions) { db.floor[uid] = floorDoc(positions, state.user); save(); },
-      async updateRoom(id, patch, action) {
-        const r = db.rooms.find((x) => x.id === id);
-        Object.assign(r, roomPatch(r, patch, state.user, action));
-        save();
-      },
+      async logout() { LS.removeItem(SESSION); core.signedOut(); },
     };
   }
 
-  // ------------------------------------------------------------------ Firebase
-  function FirebaseBackend(cfg) {
+  function FirebaseAuth(cfg, setCore) {
     const VER = '10.14.1';
-    let auth, authM, fs, db;
-    let subs = [];
-    let pendingName = '';
-    const unsubAll = () => { subs.forEach((u) => { try { u(); } catch (e) { /* ignore */ } }); subs = []; };
-    const ref = (p) => fs.doc(db, p);
-
-    async function onUser(u) {
-      unsubAll();
-      state.user = null; state.staff = []; state.rooms = []; state.floor = {}; state.config = {}; state.roles = BUILTIN_ROLES.slice();
-      if (!u) { state.ready = true; emit(); return; }
-      try {
-        // הפעם הראשונה בכלל: מי שנרשם/ת ראשון/ה הופך/ת לבעלים ומנהל/ת החנות
-        let cfgSnap = await fs.getDoc(ref('config/store'));
-        if (!cfgSnap.exists()) {
-          await fs.setDoc(ref('config/store'), { ownerUid: u.uid, roomCount: DEFAULT_ROOMS, roles: [], updatedAt: Date.now() });
-          cfgSnap = await fs.getDoc(ref('config/store'));
-        }
-        const owner = cfgSnap.data().ownerUid === u.uid;
-        const meSnap = await fs.getDoc(ref('staff/' + u.uid));
-        if (!meSnap.exists()) {
-          await fs.setDoc(ref('staff/' + u.uid), {
-            name: pendingName || u.displayName || (u.email || '').split('@')[0], email: u.email || '',
-            role: owner ? 'manager' : DEFAULT_ROLE, createdAt: Date.now(),
-          });
-        }
-        pendingName = '';
-        if (owner) {
-          const rs = await fs.getDocs(fs.collection(db, 'rooms'));
-          if (rs.empty) for (let i = 1; i <= DEFAULT_ROOMS; i++) await fs.setDoc(ref('rooms/' + i), newRoom(i));
-        }
-      } catch (e) {
-        console.error(e);
-      }
-      subs.push(fs.onSnapshot(ref('config/store'), (s) => {
-        state.config = s.data() || {}; state.roles = mergeRoles(state.config.roles); emit();
-      }, console.error));
-      subs.push(fs.onSnapshot(fs.collection(db, 'staff'), (qs) => {
-        state.staff = qs.docs.map((d) => Object.assign({ uid: d.id }, d.data()));
-        const me = state.staff.find((s) => s.uid === u.uid);
-        state.user = me ? Object.assign({}, me, { role: me.role || DEFAULT_ROLE }) : { uid: u.uid, name: u.displayName || '', email: u.email, role: DEFAULT_ROLE };
-        state.ready = true; emit();
-      }, console.error));
-      subs.push(fs.onSnapshot(fs.collection(db, 'floor'), (qs) => {
-        state.floor = {}; qs.docs.forEach((d) => { state.floor[d.id] = d.data(); }); emit();
-      }, console.error));
-      subs.push(fs.onSnapshot(fs.collection(db, 'rooms'), (qs) => {
-        state.rooms = qs.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => a.n - b.n); emit();
-      }, console.error));
-    }
-
-    function fbError(e) {
-      const c = (e && e.code) || '';
-      const map = {
-        'auth/invalid-credential': 'המייל או הסיסמה שגויים', 'auth/wrong-password': 'המייל או הסיסמה שגויים', 'auth/user-not-found': 'המייל או הסיסמה שגויים',
-        'auth/email-already-in-use': 'כבר יש משתמש עם המייל הזה', 'auth/invalid-email': 'כתובת המייל לא תקינה',
-        'auth/weak-password': 'הסיסמה צריכה להכיל לפחות 6 תווים', 'auth/too-many-requests': 'יותר מדי ניסיונות — נסו שוב בעוד כמה דקות',
-        'auth/network-request-failed': 'אין חיבור לאינטרנט',
-        'auth/configuration-not-found': 'ההתחברות עוד לא הופעלה ב־Firebase (Authentication → Get started)', 'auth/operation-not-allowed': 'התחברות עם מייל וסיסמה לא מופעלת ב־Firebase (Authentication → Sign-in method → Email/Password)', 'permission-denied': 'אין לך הרשאה לפעולה הזו',
-      };
-      return new Error(map[c] || 'משהו השתבש, נסו שוב');
-    }
-    const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { console.error(e); throw fbError(e); } };
-
+    let auth, authM, core, pendingName = '';
     return {
       mode: 'firebase',
       async init() {
         const base = `https://www.gstatic.com/firebasejs/${VER}/`;
-        const [appM, aM, fsM] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
+        const [appM, aM, fs] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
         const app = appM.initializeApp(cfg);
-        authM = aM; fs = fsM;
+        authM = aM;
         auth = authM.getAuth(app); auth.languageCode = 'he';
-        db = fs.getFirestore(app);
-        authM.onAuthStateChanged(auth, onUser);
+        const A = FirebaseAdapter(fs, fs.getFirestore(app));
+        core = setCore(Core(A));
+        authM.onAuthStateChanged(auth, async (u) => {
+          if (!u) { core.signedOut(); return; }
+          const email = (u.email || '').toLowerCase();
+          try {
+            const p = await A.get('users/' + u.uid);
+            if (!p.data && !p.fromCache) await A.set('users/' + u.uid, { name: pendingName || u.displayName || email.split('@')[0], email, createdAt: Date.now() });
+          } catch (e) { console.error(e); }
+          pendingName = '';
+          core.signedIn({ uid: u.uid, email, isDev: DEV_EMAILS.includes(email), canWrite: true });
+        });
       },
       register: wrap(async (name, email, pass) => {
         if (!name.trim()) throw new Error('צריך למלא שם');
@@ -224,143 +403,63 @@
       }),
       login: wrap((email, pass) => authM.signInWithEmailAndPassword(auth, email.trim(), pass)),
       logout: wrap(() => authM.signOut(auth)),
-      updateName: wrap((name) => fs.updateDoc(ref('staff/' + state.user.uid), { name: name.trim() })),
-      setRole: wrap((uid, role) => fs.updateDoc(ref('staff/' + uid), { role })),
-      removeStaff: wrap((uid) => fs.deleteDoc(ref('staff/' + uid))),
-      saveRoles: wrap((custom) => fs.updateDoc(ref('config/store'), { roles: custom, updatedAt: Date.now() })),
-      setRoomCount: wrap(async (n) => {
-        const batch = fs.writeBatch(db);
-        state.rooms.filter((r) => r.n > n).forEach((r) => batch.delete(ref('rooms/' + r.id)));
-        for (let i = 1; i <= n; i++) if (!state.rooms.some((r) => r.n === i)) batch.set(ref('rooms/' + i), newRoom(i));
-        batch.update(ref('config/store'), { roomCount: n, updatedAt: Date.now() });
-        await batch.commit();
-      }),
-      setFloor: wrap((uid, positions) => fs.setDoc(ref('floor/' + uid), floorDoc(positions, state.user))),
-      updateRoom: wrap((id, patch, action) => {
-        const r = state.rooms.find((x) => x.id === id);
-        return fs.updateDoc(ref('rooms/' + id), roomPatch(r, patch, state.user, action));
-      }),
-    };
-  }
-
-  // ------------------------------------------------------------------ claude.ai (מסד הנתונים של ה־Artifact)
-  // כל אחד מזוהה לפי החשבון שלו ב־Claude, כך שהמשתמש והשינויים שלו נשמרים בשרת — מכל מכשיר ולכל הצוות.
-  function ClaudeBackend(db, user, meId, isOwner, canWrite) {
-    let subs = [];
-    let gotStaff = false, gotRooms = false, gotCfg = false;
-    const errMap = (e) => {
-      const c = e && e.code;
-      if (c === 'invalid_argument') return new Error('אין לך הרשאת עריכה — בקשו מבעל/ת האתר לשתף אתכם כ־Contributor');
-      if (c === 'quota_exceeded') return new Error('נגמר המקום במסד הנתונים');
-      return new Error('השמירה נכשלה — בדקו את החיבור ונסו שוב');
-    };
-    const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { console.error(e); throw e instanceof Error && !e.code ? e : errMap(e); } };
-    const plain = (d) => JSON.parse(JSON.stringify(d || {}));
-
-    function publish() {
-      if (!(gotStaff && gotCfg)) return;
-      const me = meId && state.staff.find((x) => x.uid === meId);
-      // מי שלא יכול לכתוב ועוד לא בצוות — נכנס במצב צפייה: רואה את התאים והסידור בזמן אמת, בלי לשנות
-      state.user = me ? Object.assign({}, me, { role: me.role || DEFAULT_ROLE })
-        : canWrite === false ? { uid: meId || '__viewer', name: 'צופה', email: '', role: '__viewer', viewer: true } : null;
-      state.ready = true;
-      emit();
-    }
-    async function bootstrap() {
-      // בעל/ת ה־Artifact הוא/היא מנהל/ת החנות. יוצרים הגדרות ותאים רק אם באמת אין (קריאה מהשרת, לא מהמטמון)
-      if (!isOwner) return;
-      const c = await db.doc('config/store').get();
-      if (c.metadata.fromCache) return;
-      if (!c.exists) {
-        await db.doc('config/store').set({ ownerUid: meId, roomCount: DEFAULT_ROOMS, roles: [], updatedAt: Date.now() });
-        const rs = await db.collection('rooms').get();
-        if (!rs.metadata.fromCache && rs.empty) for (let i = 1; i <= DEFAULT_ROOMS; i++) await db.doc('rooms/' + i).set(newRoom(i));
-      }
-    }
-
-    return {
-      mode: 'claude',
-      isOwner, canWrite,
-      async init() {
-        const timer = setTimeout(() => { if (!state.ready) { state.loadError = 'הנתונים עוד לא נטענו — בדקו את החיבור לאינטרנט.'; state.ready = true; emit(); } }, 10000);
-        const done = () => { if (gotStaff && gotCfg && gotRooms) { clearTimeout(timer); if (state.loadError) { state.loadError = ''; } } };
-        subs.push(db.doc('config/store').onSnapshot((snap) => {
-          state.config = snap.exists ? plain(snap.data()) : {};
-          state.roles = mergeRoles(state.config.roles);
-          gotCfg = true; done(); publish();
-        }, (e) => console.error(e)));
-        subs.push(db.collection('staff').onSnapshot((qs) => {
-          state.staff = qs.docs.map((d) => Object.assign({ uid: d.id }, plain(d.data())));
-          gotStaff = true; done(); publish();
-        }, (e) => console.error(e)));
-        subs.push(db.collection('floor').onSnapshot((qs) => {
-          state.floor = {}; qs.docs.forEach((d) => { state.floor[d.id] = plain(d.data()); }); emit();
-        }, (e) => console.error(e)));
-        subs.push(db.collection('rooms').onSnapshot((qs) => {
-          state.rooms = qs.docs.map((d) => Object.assign({ id: d.id }, plain(d.data()))).sort((a, b) => a.n - b.n);
-          gotRooms = true; done(); emit();
-        }, (e) => console.error(e)));
-        if (canWrite !== false) bootstrap().catch((e) => console.error(e));
-      },
-      // "הרשמה" = הצטרפות לצוות עם שם. בעל/ת ה־Artifact נכנס/ת כמנהל/ת, כל השאר כמוכרן.
-      register: wrap(async (name) => {
-        if (!String(name || '').trim()) throw new Error('צריך למלא שם');
-        if (canWrite === false) throw new Error('אין לך הרשאת עריכה — בקשו מבעל/ת האתר לשתף אתכם כ־Contributor');
-        await db.doc('staff/' + meId).set({ name: name.trim(), email: '', role: isOwner ? 'manager' : DEFAULT_ROLE, createdAt: Date.now() });
-        if (isOwner) await bootstrap();
-      }),
-      login: async () => {},
-      logout: async () => {},
-      updateName: wrap((name) => db.doc('staff/' + meId).update({ name: name.trim() })),
-      setRole: wrap((uid, role) => db.doc('staff/' + uid).update({ role })),
-      removeStaff: wrap((uid) => db.doc('staff/' + uid).delete()),
-      saveRoles: wrap((custom) => db.doc('config/store').update({ roles: custom, updatedAt: Date.now() })),
-      setRoomCount: wrap(async (n) => {
-        for (const r of state.rooms.filter((x) => x.n > n)) await db.doc('rooms/' + r.id).delete();
-        for (let i = 1; i <= n; i++) if (!state.rooms.some((r) => r.n === i)) await db.doc('rooms/' + i).set(newRoom(i));
-        await db.doc('config/store').update({ roomCount: n, updatedAt: Date.now() });
-      }),
-      setFloor: wrap((uid, positions) => db.doc('floor/' + uid).set(floorDoc(positions, state.user))),
-      updateRoom: wrap((id, patch, action) => {
-        const r = state.rooms.find((x) => x.id === id);
-        return db.doc('rooms/' + id).update(roomPatch(r, patch, state.user, action));
-      }),
     };
   }
 
   // בתוך claude.ai: מחכים ל־window.claude (מגיע אחרי שהדף נטען)
-  async function tryClaude() {
+  async function ClaudeAuth(setCore) {
     if (window.parent === window) return null;
     let c = window.claude;
     for (let i = 0; i < 40 && !(c && typeof c.use === 'function'); i++) { await new Promise((r) => setTimeout(r, 250)); c = window.claude; }
     if (!c || typeof c.use !== 'function') return null;
     const [db, user] = await Promise.all([c.use('db').catch(() => null), c.use('user').catch(() => null)]);
     if (!db) return null;
-    // גם מי שלא מזוהה או בלי הרשאת עריכה רואה את אותם נתונים מהשרת (בצפייה בלבד) — אף פעם לא נתונים מקומיים נפרדים
+    // גם מי שלא מזוהה או בלי הרשאת עריכה רואה את אותם נתונים מהשרת (בצפייה בלבד)
     const meId = user ? await user.id().catch(() => null) : null;
     const isOwner = (user && (await user.isOwner().catch(() => false))) || false;
     let canWrite = meId ? await (user.can ? user.can('data.write') : Promise.resolve(null)).catch(() => null) : false;
     if (isOwner) canWrite = true;
-    return ClaudeBackend(db, user, meId, isOwner, canWrite);
+    let core = null;
+    return {
+      mode: 'claude', isOwner, canWrite,
+      async init() {
+        core = setCore(Core(ClaudeAdapter(db)));
+        // בעל/ת ה־Artifact הוא/היא ה־dev
+        core.signedIn({ uid: meId || '__viewer', email: '', isDev: isOwner, canWrite });
+      },
+      register: async (name) => {
+        if (!String(name || '').trim()) throw new Error('צריך למלא שם');
+        if (canWrite === false) throw new Error(ERRORS.invalid_argument);
+        await core.saveProfile(name, '');
+      },
+      login: async () => {}, logout: async () => {},
+    };
   }
 
+  // ------------------------------------------------------------------ החיבור לאפליקציה
   const cfg = window.FIREBASE_CONFIG;
-  let impl = null;
-  const call = (name) => (...a) => impl[name](...a);
+  let auth = null, core = null;
+  const setCore = (c) => (core = c);
+  const C = (name) => (...a) => { if (!core) return Promise.reject(new Error('עוד טוען…')); return core[name](...a); };
 
   window.Store = {
     state, BUILTIN_ROLES, DEFAULT_ROLE, COLORS, MAX_ROOMS, FLOOR_POSITIONS, FLOOR_TTL, activePositions,
-    get impl() { return impl; },
+    get impl() { return auth; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    register: call('register'), login: call('login'), logout: call('logout'), updateName: call('updateName'),
-    setRole: call('setRole'), removeStaff: call('removeStaff'), saveRoles: call('saveRoles'),
-    setRoomCount: call('setRoomCount'), setFloor: call('setFloor'), updateRoom: call('updateRoom'),
+    register: (...a) => auth.register(...a), login: (...a) => auth.login(...a), logout: (...a) => auth.logout(...a),
+    selectStore: (sid) => core.selectStore(sid),
+    saveProfile: C('saveProfile'), updateName: C('updateName'), joinStore: C('joinStore'), leaveStore: C('leaveStore'),
+    createStore: C('createStore'), renameStore: C('renameStore'), deleteStore: C('deleteStore'), setStoreRole: C('setStoreRole'),
+    setRole: C('setRole'), removeStaff: C('removeStaff'), saveRoles: C('saveRoles'),
+    setRoomCount: C('setRoomCount'), updateRoom: C('updateRoom'), setFloor: C('setFloor'),
     async start() {
       try {
-        // בתוך claude.ai — מסד הנתונים של Claude; באתר עצמו (GitHub Pages) — Firebase; בלי שניהם — מקומי
-        impl = (await tryClaude()) || (cfg && cfg.apiKey ? FirebaseBackend(cfg) : LocalBackend());
-        state.mode = impl.mode;
-        await impl.init();
+        // בתוך claude.ai — מסד הנתונים של Claude; באתר עצמו — Firebase; בלי שניהם — מקומי
+        auth = await ClaudeAuth(setCore);
+        if (!auth && cfg && cfg.apiKey) auth = FirebaseAuth(cfg, setCore);
+        if (!auth) auth = LocalAuth(setCore(Core(LocalAdapter())));
+        state.mode = auth.mode;
+        await auth.init();
       } catch (e) { console.error(e); state.loadError = 'לא הצלחנו להתחבר לשרת. בדקו את החיבור לאינטרנט ורעננו.'; state.ready = true; emit(); }
     },
   };

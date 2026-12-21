@@ -1,57 +1,79 @@
 rules_version = '2';
-// כללי האבטחה של אתר החנות — מדביקים ב־Firebase Console → Firestore Database → Rules
+// כללי האבטחה של אתר החנויות — מדביקים ב־Firebase Console → Firestore Database → Rules → Publish
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function staffDoc() { return /databases/$(database)/documents/staff/$(request.auth.uid); }
-    function isStaff() { return signedIn() && exists(staffDoc()); }
-    function myRole() { return get(staffDoc()).data.role; }
-    function isManager() { return isStaff() && myRole() == 'manager'; }
-    function isShiftLead() { return isStaff() && myRole() in ['manager', 'deputy', 'shift']; }
-    function isDeputyUp() { return isStaff() && myRole() in ['manager', 'deputy']; }
-    function storeCfg() { return get(/databases/$(database)/documents/config/store).data; }
+    // dev — הכי גבוה: מוסיף חנויות, קובע מנהלים ויכול הכל בכל חנות (אותו מייל כמו DEV_EMAILS ב־config.js)
+    function isDev() {
+      return signedIn() && request.auth.token.email != null
+        && request.auth.token.email.lower() in ['nave.ofek18@gmail.com'];
+    }
+    function staffDoc(sid) { return /databases/$(database)/documents/stores/$(sid)/staff/$(request.auth.uid); }
+    function isMember(sid) { return signedIn() && exists(staffDoc(sid)); }
+    function myRole(sid) { return get(staffDoc(sid)).data.role; }
+    function isManager(sid) { return isDev() || (isMember(sid) && myRole(sid) == 'manager'); }
+    function isDeputyUp(sid) { return isDev() || (isMember(sid) && myRole(sid) in ['manager', 'deputy']); }
+    function isShiftLead(sid) { return isDev() || (isMember(sid) && myRole(sid) in ['manager', 'deputy', 'shift']); }
+    function canSee(sid) { return isDev() || isMember(sid); }
     // צבעים מותרים לתא — אין אדום (אדום = תפוס)
     function okColor(c) { return c in ['none', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'teal', 'gray']; }
+    function okName(n) { return n is string && n.size() > 0 && n.size() <= 40; }
 
-    // הגדרות החנות: מי שיצר/ה אותן ראשון/ה הוא/היא הבעלים (מנהל/ת החנות הראשון/ה)
-    match /config/store {
+    // משתמשים: כל אחד רואה ומעדכן את עצמו; ה־dev רואה את כולם (כדי לבחור מנהלים)
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isDev());
+      allow create, update: if signedIn() && (request.auth.uid == uid || isDev()) && okName(request.resource.data.name);
+      allow delete: if isDev();
+    }
+
+    match /stores/{sid} {
+      // כל משתמש מחובר רואה את רשימת החנויות (כדי לבחור ולהצטרף)
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
-      // מנהל: הכל (חוץ מהחלפת הבעלים). סגן מנהל: רק רשימת התפקידים.
-      allow update: if (isManager() && request.resource.data.ownerUid == resource.data.ownerUid)
-        || (isDeputyUp() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['roles', 'updatedAt']));
+      // רק dev מוסיף ומוחק חנויות
+      allow create, delete: if isDev();
+      // מנהל: הגדרות החנות (מספר תאים, תפקידים). סגן מנהל: רק רשימת התפקידים. שינוי שם — רק dev.
+      allow update: if isDev()
+        || (isManager(sid) && request.resource.data.name == resource.data.name)
+        || (isDeputyUp(sid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['roles', 'updatedAt']));
+
+      // צוות החנות ותפקידים
+      match /staff/{uid} {
+        allow read: if canSee(sid) || (signedIn() && request.auth.uid == uid);
+        // הצטרפות: כל אחד יכול להצטרף לחנות קיימת, תמיד כ"מוכרן". מנהל/dev יכולים להוסיף עובדים.
+        allow create: if isManager(sid)
+          || (signedIn() && request.auth.uid == uid && request.resource.data.role == 'seller'
+              && exists(/databases/$(database)/documents/stores/$(sid)));
+        // כל אחד/ת יכול/ה לשנות את השם שלו/ה, אבל לא את התפקיד. רק מנהל/ת חנות (או dev) קובע/ת תפקידים.
+        allow update: if isManager(sid)
+          || (signedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role);
+        // מנהל מסיר עובדים; עובד יכול לעזוב
+        allow delete: if isManager(sid) || (signedIn() && request.auth.uid == uid);
+      }
+
+      // סידור רצפה: כל הצוות רואה, רק אחמ"ש / סגן מנהל / מנהל משבצים
+      match /floor/{uid} {
+        allow read: if canSee(sid);
+        allow write: if isShiftLead(sid) || (signedIn() && request.auth.uid == uid && request.method == 'delete');
+      }
+
+      // תאי מדידה
+      match /rooms/{roomId} {
+        allow read: if canSee(sid);
+        // רק מנהל/ת משנה את מספר התאים (יצירה ומחיקה)
+        allow create, delete: if isManager(sid);
+        // כל הצוות: סימון תפוס/פנוי, צבע (לא אדום), הערה. מנהל/ת גם שם לתא.
+        allow update: if canSee(sid) && okColor(request.resource.data.color)
+          && request.resource.data.n == resource.data.n
+          && (isManager(sid)
+              || request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['occupied', 'occupiedAt', 'color', 'note', 'log', 'updatedAt', 'updatedBy', 'updatedByName']));
+      }
     }
 
-    // עובדים ותפקידים
-    match /staff/{uid} {
-      allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
-      // עובד/ת חדש/ה נרשם/ת תמיד כ"מוכרן"; רק בעל/ת החנות נרשם/ת כמנהל/ת
-      allow create: if signedIn() && request.auth.uid == uid
-        && (request.resource.data.role == 'seller'
-            || (request.resource.data.role == 'manager' && storeCfg().ownerUid == request.auth.uid));
-      // כל אחד/ת יכול/ה לשנות את השם שלו/ה, אבל לא את התפקיד. רק מנהל/ת חנות קובע/ת תפקידים.
-      allow update: if isManager()
-        || (signedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role);
-      allow delete: if isManager();
-    }
-
-    // סידור רצפה: כולם רואים, רק אחמ"ש / סגן מנהל / מנהל משבצים. (האיפוס אחרי 12 שעות נעשה לפי זמן השיבוץ)
-    match /floor/{uid} {
-      allow read: if isStaff();
-      allow write: if isShiftLead();
-    }
-
-    // תאי מדידה
-    match /rooms/{roomId} {
-      allow read: if isStaff();
-      // רק מנהל/ת משנה את מספר התאים (יצירה ומחיקה)
-      allow create, delete: if isManager();
-      // כל העובדים: סימון תפוס/פנוי, צבע (לא אדום), הערה. מנהל/ת גם שם לתא.
-      allow update: if isStaff() && okColor(request.resource.data.color)
-        && request.resource.data.n == resource.data.n
-        && (isManager()
-            || request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['occupied', 'occupiedAt', 'color', 'note', 'log', 'updatedAt', 'updatedBy', 'updatedByName']));
-    }
+    // הנתונים מהגרסה הקודמת (חנות אחת) — רק ה־dev קורא אותם, כדי להעביר אותם לחנות הראשונה
+    match /config/store { allow read: if isDev(); }
+    match /staff/{uid} { allow read: if isDev(); }
+    match /rooms/{roomId} { allow read: if isDev(); }
+    match /floor/{uid} { allow read: if isDev(); }
   }
 }

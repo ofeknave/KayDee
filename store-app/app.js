@@ -7,19 +7,27 @@
   const COLOR_NAMES = { none: 'ללא', blue: 'כחול', green: 'ירוק', yellow: 'צהוב', orange: 'כתום', purple: 'סגול', pink: 'ורוד', teal: 'טורקיז', gray: 'אפור' };
 
   // ------------------------------------------------------------------ הרשאות
+  // התפקיד שלי בחנות הנבחרת. dev — הכי גבוה: יכול הכל בכל חנות, מוסיף חנויות וקובע מנהלים.
   const role = () => (S.state.user ? S.state.user.role : null);
+  const isDev = () => !!(S.state.user && S.state.user.isDev);
+  const mgr = () => isDev() || role() === 'manager';
   const can = {
-    assignRoles: () => role() === 'manager',                       // רק מנהל חנות מגדיר תפקידים לעובדים
-    editRoles: () => role() === 'manager' || role() === 'deputy',  // מנהל וסגן מוסיפים תפקידים חדשים
-    roomCount: () => role() === 'manager',                         // רק מנהל משנה את מספר התאים
-    roomLabel: () => role() === 'manager',
-    floor: () => ['manager', 'deputy', 'shift'].includes(role()),  // אחמ"ש, סגן מנהל ומנהל משבצים בסידור הרצפה
+    assignRoles: () => mgr(),                                      // רק מנהל חנות (ו־dev) מגדיר תפקידים לעובדים
+    editRoles: () => mgr() || role() === 'deputy',                 // מנהל וסגן מוסיפים תפקידים חדשים
+    roomCount: () => mgr(),                                        // רק מנהל משנה את מספר התאים
+    roomLabel: () => mgr(),
+    floor: () => mgr() || ['deputy', 'shift'].includes(role()),    // אחמ"ש, סגן מנהל ומנהל משבצים בסידור הרצפה
   };
   // תפקיד שלא קיים (למשל נמחק) או שלא הוגדר — נחשב "מוכרן"
   const effRole = (id) => (S.state.roles.some((x) => x.id === id) ? id : S.DEFAULT_ROLE);
   const isViewer = () => !!(S.state.user && S.state.user.viewer);
   const viewerMsg = 'צפייה בלבד — כדי לסמן תאים בקשו מבעל/ת האתר הרשאת עריכה';
-  const roleName = (id) => id === '__viewer' ? 'צפייה בלבד' : (S.state.roles.find((x) => x.id === effRole(id)) || { name: 'מוכרן' }).name;
+  const roleNameIn = (roles, id) => id === 'dev' ? 'dev' : id === '__viewer' ? 'צפייה בלבד'
+    : ((roles.find((x) => x.id === id) || roles.find((x) => x.id === S.DEFAULT_ROLE) || { name: 'מוכרן' }).name);
+  const roleName = (id) => roleNameIn(S.state.roles, id);
+  const storeOf = (sid) => S.state.stores.find((x) => x.id === sid);
+  const storeName = (sid) => ((storeOf(sid) || {}).name || 'חנות');
+  const APP = () => window.APP_NAME || 'ניהול חנות';
 
   // ------------------------------------------------------------------ כללי
   function toast(msg) {
@@ -65,9 +73,13 @@
   });
   function renderDrawer() {
     const u = S.state.user;
+    const sid = S.state.storeId;
     $('#drawerUser').innerHTML = u
-      ? `<div class="who"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span><div><b>${esc(u.name)}</b><small>${esc(roleName(u.role))}</small></div></div>`
+      ? `<div class="who"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span><div><b>${esc(u.name)}</b><small>${u.role ? esc(roleName(u.role)) : ''}${sid ? (u.role ? ' · ' : '') + '🏬 ' + esc(storeName(sid)) : ''}</small></div></div>`
       : '';
+    $('#adminLink').hidden = !isDev();
+    document.querySelectorAll('.drawer-nav a[href="#"], .drawer-nav a[href="#rooms"], .drawer-nav a[href="#floor"], .drawer-nav a[href="#team"]')
+      .forEach((a) => { a.hidden = !sid; });
     $('#drawerAccount').innerHTML = u
       ? `<a href="#account" class="drawer-item">👤 <span>החשבון שלי</span></a>
          ${S.state.mode === 'claude' ? '' : '<button id="logoutBtn" class="drawer-item">🚪 <span>התנתקות / החלפת משתמש</span></button>'}`
@@ -78,12 +90,11 @@
   let authTab = 'login';
   function viewLogin() {
     if (S.state.mode === 'claude') return viewJoin();
-    const first = S.state.mode === 'local' && S.state.staff.length === 0;
     return `
       <section class="auth">
         <div class="auth-logo">🛍️</div>
-        <h2>${esc(window.STORE_NAME || 'החנות')}</h2>
-        <p class="muted">${first ? 'ברוכים הבאים! המשתמש הראשון שנרשם הופך למנהל החנות.' : 'התחברו כדי להמשיך'}</p>
+        <h2>${esc(APP())}</h2>
+        <p class="muted">${authTab === 'register' ? 'נרשמים פעם אחת, ואז בוחרים את החנות שלכם.' : 'התחברו כדי להמשיך'}</p>
         <div class="seg" role="tablist">
           <button role="tab" data-tab="login" class="${authTab === 'login' ? 'on' : ''}">התחברות</button>
           <button role="tab" data-tab="register" class="${authTab === 'register' ? 'on' : ''}">הרשמה</button>
@@ -104,8 +115,8 @@
     return `
       <section class="auth">
         <div class="auth-logo">🛍️</div>
-        <h2>${esc(window.STORE_NAME || 'החנות')}</h2>
-        <p class="muted">${im.isOwner ? 'ברוכים הבאים! את/ה בעל/ת האתר, ולכן תיכנס/י כמנהל/ת החנות.' : 'כניסה ראשונה — כתבו את השם שלכם כדי להצטרף לצוות.'}</p>
+        <h2>${esc(APP())}</h2>
+        <p class="muted">${im.isOwner ? 'ברוכים הבאים! את/ה בעל/ת האתר, ולכן תיכנס/י כ־dev — מוסיפים חנויות וקובעים מנהלים.' : 'כניסה ראשונה — כתבו את השם שלכם, ואז בחרו את החנות שלכם.'}</p>
         <form id="authForm" class="card form" novalidate>
           <label>שם מלא<input name="name" autocomplete="name" maxlength="40" required></label>
           <p class="err" id="authErr" role="alert">${im.canWrite === false ? 'אין לך הרשאת עריכה באתר. בקשו מבעל/ת האתר לשתף אתכם ברמת Contributor.' : ''}</p>
@@ -145,6 +156,7 @@
     return `
       <h2 class="hello">שלום, ${esc(u.name)}</h2>
       <p class="muted"><span class="badge">${esc(roleName(u.role))}</span>&nbsp; מה עושים במשמרת היום?</p>
+      <a class="store-switch" href="#stores">🏬 <b>${esc(storeName(S.state.storeId))}</b><small>${S.state.stores.length > 1 || isDev() ? 'החלפת חנות ←' : 'החנות שלי'}</small></a>
       <div class="tiles">
         ${SECTIONS.map((s) => `<a class="tile" href="#${s.route}"><span class="tile-icon">${s.icon}</span><b>${s.title}</b><small>${esc(s.desc())}</small></a>`).join('')}
       </div>`;
@@ -427,6 +439,7 @@
   // ------------------------------------------------------------------ צוות ותפקידים
   function viewTeam() {
     const me = S.state.user;
+    if (!S.state.staff.length) return '<p class="empty">אין עדיין עובדים בחנות הזו.</p>' + (isDev() ? '<p class="note">את המנהל קובעים ב<a href="#admin">ניהול חנויות</a>.</p>' : '');
     const staff = S.state.staff.slice().sort((a, b) => (a.uid === me.uid ? -1 : b.uid === me.uid ? 1 : (a.name || '').localeCompare(b.name || '', 'he')));
     return `
       <section class="card">
@@ -461,7 +474,7 @@
     root.querySelectorAll('select[data-uid]').forEach((sel) => sel.addEventListener('change', async () => {
       const uid = sel.dataset.uid, newRole = sel.value;
       const managers = S.state.staff.filter((s) => s.role === 'manager');
-      if (uid === S.state.user.uid && newRole !== 'manager' && managers.length <= 1) {
+      if (!isDev() && uid === S.state.user.uid && newRole !== 'manager' && managers.length <= 1) {
         toast('אי אפשר — את/ה המנהל/ת היחיד/ה. קודם מנו מנהל נוסף.'); sel.value = 'manager'; return;
       }
       const name = (S.state.staff.find((s) => s.uid === uid) || {}).name;
@@ -499,13 +512,138 @@
     }));
   }
 
+  // ------------------------------------------------------------------ חנויות
+  const rolesOf = (st) => S.BUILTIN_ROLES.concat((st && st.roles) || []);
+  const myStores = () => S.state.stores.filter((st) => S.state.memberOf[st.id]);
+  function viewStores() {
+    const st = S.state;
+    const u = st.user;
+    const list = st.stores;
+    const canJoin = !u.isDev && !u.viewer;
+    return `
+      <p class="muted">${u.isDev ? 'כ־dev אפשר להיכנס לכל חנות.' : u.viewer ? 'בחרו חנות לצפייה.' : 'בחרו את החנות שלכם. בחנות חדשה מצטרפים כ"מוכרן", ומנהל החנות קובע את התפקיד.'}</p>
+      ${list.length ? `<ul class="stores">
+        ${list.map((s) => {
+          const mem = st.memberOf[s.id];
+          const open = u.isDev || u.viewer || mem;
+          const cur = st.storeId === s.id;
+          return `<li class="store-row ${cur ? 'on' : ''}">
+            <span class="tile-icon">🏬</span>
+            <div class="grow"><b>${esc(s.name)}</b><small>${mem ? esc(roleNameIn(rolesOf(s), mem.role)) : u.isDev ? 'dev' : 'לא בצוות'}${cur ? ' · החנות הנוכחית' : ''}</small></div>
+            ${open ? `<button class="btn ${cur ? '' : 'primary'}" data-open="${esc(s.id)}">${cur ? 'פתיחה' : 'כניסה'}</button>`
+              : canJoin ? `<button class="btn" data-join="${esc(s.id)}">הצטרפות</button>` : ''}
+          </li>`;
+        }).join('')}
+      </ul>` : `<p class="empty">אין עדיין חנויות.${u.isDev ? '' : ' ה־dev צריך להוסיף חנות.'}</p>`}
+      ${u.isDev ? '<a class="btn wide" href="#admin">🛠️ ניהול חנויות — הוספה וקביעת מנהלים</a>' : ''}`;
+  }
+  function mountStores(root) {
+    root.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
+      try { S.selectStore(b.dataset.open); location.hash = '#'; } catch (e) { toast(e.message); }
+    }));
+    root.querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => {
+      const s = storeOf(b.dataset.join);
+      openModal(`<div class="modal-head"><h3>להצטרף ל"${esc(s.name)}"?</h3><button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
+        <p>תצטרפ/י לצוות כ"מוכרן". מנהל החנות יוכל לשנות את התפקיד.</p>
+        <div class="row end"><button class="btn" data-close>ביטול</button><button class="btn primary" id="doJoin">הצטרפות</button></div>`, (m) => {
+        $('#doJoin', m).addEventListener('click', async () => {
+          if (await run(() => S.joinStore(s.id), `הצטרפת ל${s.name}`)) { closeModal(); location.hash = '#'; }
+        });
+      });
+    }));
+  }
+
+  // ------------------------------------------------------------------ ניהול חנויות (dev)
+  function viewAdmin() {
+    const st = S.state;
+    const users = st.users.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'));
+    return `
+      <section class="card">
+        <h3>הוספת חנות</h3>
+        <form id="newStore" class="row"><input id="newStoreName" maxlength="40" placeholder="שם החנות, למשל: סניף דיזנגוף" required><button class="btn primary">הוספה</button></form>
+        <p class="muted small">חנות חדשה נפתחת עם ${6} תאי מדידה, בלי עובדים. אחר כך קובעים לה מנהל.</p>
+      </section>
+      ${st.stores.map((s) => {
+        const staff = st.storeStaff[s.id] || [];
+        const managers = staff.filter((x) => x.role === 'manager');
+        return `<section class="card admin-store">
+          <div class="row between"><h3>🏬 ${esc(s.name)}</h3>
+            <span class="row"><button class="icon-btn" data-rename="${esc(s.id)}" aria-label="שינוי שם ${esc(s.name)}" title="שינוי שם">✏️</button>
+            <button class="icon-btn" data-delstore="${esc(s.id)}" aria-label="מחיקת ${esc(s.name)}" title="מחיקה">🗑️</button></span></div>
+          <p class="muted small">${staff.length} עובדים · ${s.roomCount || 0} תאים</p>
+          <h4>מנהל/י החנות</h4>
+          ${managers.length ? `<div class="chips">${managers.map((m) => `<span class="chip strong">${esc(m.name || 'ללא שם')}
+            <button class="chip-x" data-demote="${esc(s.id)}|${esc(m.id)}" aria-label="הסרת ${esc(m.name)} מניהול" title="הורדה למוכרן">✕</button></span>`).join('')}</div>`
+            : '<p class="muted">אין עדיין מנהל.</p>'}
+          <div class="row"><select data-mgr="${esc(s.id)}" aria-label="בחירת מנהל ל${esc(s.name)}">
+            <option value="">בחירת משתמש…</option>
+            ${users.filter((x) => !managers.some((m) => m.id === x.uid)).map((x) => `<option value="${esc(x.uid)}">${esc(x.name || 'ללא שם')}${x.email ? ' · ' + esc(x.email) : ''}</option>`).join('')}
+          </select><button class="btn" data-setmgr="${esc(s.id)}">קביעה כמנהל</button></div>
+          <button class="btn wide" data-open="${esc(s.id)}">כניסה לחנות</button>
+        </section>`;
+      }).join('') || '<p class="empty">אין עדיין חנויות.</p>'}
+      <p class="note">ברשימה מופיעים כל מי שנרשם לאתר. מי שעוד לא נרשם — צריך קודם להירשם, ואז אפשר לקבוע אותו כמנהל.</p>`;
+  }
+  function mountAdmin(root) {
+    $('#newStore', root).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = $('#newStoreName').value.trim();
+      if (!name) return;
+      if (S.state.stores.some((s) => s.name === name)) { toast('כבר יש חנות בשם הזה'); return; }
+      $('#newStoreName').value = '';
+      $('#newStoreName').blur();
+      await run(() => S.createStore(name), `החנות "${name}" נוספה`);
+    });
+    root.querySelectorAll('[data-setmgr]').forEach((b) => b.addEventListener('click', async () => {
+      const sid = b.dataset.setmgr;
+      const sel = root.querySelector(`select[data-mgr="${CSS.escape(sid)}"]`);
+      const uid = sel.value;
+      if (!uid) { toast('בחרו משתמש מהרשימה'); return; }
+      const u = S.state.users.find((x) => x.uid === uid) || {};
+      sel.blur();
+      await run(() => S.setStoreRole(sid, uid, 'manager'), `${u.name || 'המשתמש'} מנהל/ת עכשיו את ${storeName(sid)}`);
+    }));
+    root.querySelectorAll('[data-demote]').forEach((b) => b.addEventListener('click', () => {
+      const [sid, uid] = b.dataset.demote.split('|');
+      const m = (S.state.storeStaff[sid] || []).find((x) => x.id === uid) || {};
+      run(() => S.setStoreRole(sid, uid, S.DEFAULT_ROLE), `${m.name || 'העובד/ת'} כבר לא מנהל/ת (עכשיו מוכרן)`);
+    }));
+    root.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => { S.selectStore(b.dataset.open); location.hash = '#'; }));
+    root.querySelectorAll('[data-rename]').forEach((b) => b.addEventListener('click', () => {
+      const s = storeOf(b.dataset.rename);
+      openModal(`<div class="modal-head"><h3>שינוי שם החנות</h3><button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
+        <form id="renForm" class="row"><input id="renName" maxlength="40" value="${esc(s.name)}" required aria-label="שם החנות"><button class="btn primary">שמירה</button></form>`, (m) => {
+        $('#renForm', m).addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const v = $('#renName', m).value.trim();
+          if (v && await run(() => S.renameStore(s.id, v), 'השם עודכן')) closeModal();
+        });
+      });
+    }));
+    root.querySelectorAll('[data-delstore]').forEach((b) => b.addEventListener('click', () => {
+      const s = storeOf(b.dataset.delstore);
+      openModal(`<div class="modal-head"><h3>למחוק את "${esc(s.name)}"?</h3><button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
+        <p>כל הנתונים של החנות יימחקו: הצוות, תאי המדידה וסידור הרצפה. אי אפשר לבטל.</p>
+        <label class="form">כדי לאשר, כתבו את שם החנות<input id="delConfirm" autocomplete="off"></label>
+        <div class="row end"><button class="btn" data-close>ביטול</button><button class="btn danger" id="doDelStore">מחיקה</button></div>`, (m) => {
+        $('#doDelStore', m).addEventListener('click', async () => {
+          if ($('#delConfirm', m).value.trim() !== s.name) { toast('השם לא תואם'); return; }
+          if (await run(() => S.deleteStore(s.id), 'החנות נמחקה')) closeModal();
+        });
+      });
+    }));
+  }
+
   // ------------------------------------------------------------------ חשבון
   function viewAccount() {
     const u = S.state.user;
     return `
       <section class="card">
         <div class="who big"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span><div><b>${esc(u.name)}</b><small dir="ltr">${esc(u.email)}</small></div></div>
-        <p>התפקיד שלי: <span class="badge">${esc(roleName(u.role))}</span></p>
+        ${u.isDev ? '<p>התפקיד שלי: <span class="badge">dev</span> — מוסיף/ה חנויות וקובע/ת מנהלים</p>' : ''}
+        ${u.viewer ? '' : `<h4>החנויות שלי</h4>${myStores().length
+          ? `<ul class="roles">${myStores().map((st) => `<li><span>${esc(st.name)}</span><span class="badge">${esc(roleNameIn(rolesOf(st), S.state.memberOf[st.id].role))}</span></li>`).join('')}</ul>`
+          : '<p class="muted">עדיין לא הצטרפת לאף חנות.</p>'}`}
         ${u.viewer ? `<p class="note">${viewerMsg}.</p>` : `<form id="nameForm" class="row"><input id="myName" value="${esc(u.name)}" maxlength="40" aria-label="השם שלי" required><button class="btn">שינוי שם</button></form>`}
       </section>
       ${S.state.mode === 'claude' ? '' : '<button class="btn wide" id="accLogout">🚪 התנתקות / החלפת משתמש</button>'}
@@ -517,11 +655,14 @@
   }
 
   // ------------------------------------------------------------------ ניתוב ורינדור
+  // inStore: דפים של החנות הנבחרת — בלי חנות נבחרת מראים את רשימת החנויות
   const ROUTES = {
-    '': { title: () => window.STORE_NAME || 'החנות', view: viewHome },
-    rooms: { title: () => 'תאי מדידה', view: viewRooms, mount: mountRooms },
-    floor: { title: () => 'סידור רצפה', view: viewFloor, mount: mountFloor },
-    team: { title: () => 'צוות ותפקידים', view: viewTeam, mount: mountTeam },
+    '': { title: () => storeName(S.state.storeId), view: viewHome, inStore: true },
+    rooms: { title: () => 'תאי מדידה', view: viewRooms, mount: mountRooms, inStore: true },
+    floor: { title: () => 'סידור רצפה', view: viewFloor, mount: mountFloor, inStore: true },
+    team: { title: () => 'צוות ותפקידים', view: viewTeam, mount: mountTeam, inStore: true },
+    stores: { title: () => 'חנויות', view: viewStores, mount: mountStores },
+    admin: { title: () => 'ניהול חנויות', view: viewAdmin, mount: mountAdmin, dev: true },
     account: { title: () => 'החשבון שלי', view: viewAccount, mount: mountAccount },
   };
   const currentRoute = () => (location.hash.replace(/^#\/?/, '').split('?')[0]);
@@ -537,25 +678,29 @@
     let route = currentRoute();
     // בלי משתמש מחובר — מסך ההתחברות (בפעם הראשונה וגם אחרי התנתקות). אחרי שמתחברים, ההתחברות נמצאת רק בתפריט.
     if (!st.user) {
-      $('#pageTitle').textContent = window.STORE_NAME || 'החנות';
-      const key = 'login|' + authTab + '|' + st.staff.length;
+      $('#pageTitle').textContent = APP();
+      const key = 'login|' + authTab + '|' + st.mode;
       if (key !== lastKey || !$('#authForm')) { view.innerHTML = viewLogin(); mountLogin(view); lastKey = key; }
       closeModal();
       return;
     }
     if (route === 'login') { location.replace('#'); route = ''; }
-    const r = ROUTES[route] || ROUTES[''];
+    if (!ROUTES[route] || (ROUTES[route].dev && !isDev())) route = '';
+    let r = ROUTES[route];
+    let shown = route;
+    if (r.inStore && !st.storeId) { r = ROUTES.stores; shown = 'stores'; }
     $('#pageTitle').textContent = r.title();
-    $('#backBtn').hidden = !route || !ROUTES[route];
+    $('#backBtn').hidden = !route || !st.storeId;
     // לא מרנדרים מחדש תוך כדי הקלדה בשדה בדף
     const active = document.activeElement;
-    const typing = active && view.contains(active) && /^(INPUT|TEXTAREA)$/.test(active.tagName) && lastKey === 'r|' + route;
+    const key = 'r|' + shown + '|' + (st.storeId || '');
+    const typing = active && view.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && lastKey === key;
     if (!typing) {
       view.innerHTML = r.view();
       if (r.mount) r.mount(view);
-      lastKey = 'r|' + route;
+      lastKey = key;
     }
-    document.querySelectorAll('.drawer a[href]').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + route));
+    document.querySelectorAll('.drawer a[href]').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + shown));
     refreshRoomDialog();
     refreshFloorDialog();
   }
