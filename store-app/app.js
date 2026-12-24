@@ -78,6 +78,7 @@
       ? `<div class="who"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span><div><b>${esc(u.name)}</b><small>${u.role ? esc(roleName(u.role)) : ''}${sid ? (u.role ? ' · ' : '') + '🏬 ' + esc(storeName(sid)) : ''}</small></div></div>`
       : '';
     $('#adminLink').hidden = !isDev();
+    $('#peopleLink').hidden = !isDev();
     document.querySelectorAll('.drawer-nav a[href="#"], .drawer-nav a[href="#rooms"], .drawer-nav a[href="#floor"], .drawer-nav a[href="#team"]')
       .forEach((a) => { a.hidden = !sid; });
     $('#drawerAccount').innerHTML = u
@@ -157,7 +158,7 @@
     return `
       <h2 class="hello">שלום, ${esc(u.name)}</h2>
       <p class="muted"><span class="badge">${esc(roleName(u.role))}</span>&nbsp; מה עושים במשמרת היום?</p>
-      <a class="store-switch" href="#stores">🏬 <b>${esc(storeName(S.state.storeId))}</b><small>${S.state.stores.length > 1 || isDev() ? 'החלפת חנות ←' : 'החנות שלי'}</small></a>
+      <a class="store-switch" href="#stores">🏬 <b>${esc(storeName(S.state.storeId))}</b><small>${myStores().length > 1 || isDev() ? 'החלפת חנות ←' : 'החנות שלי'}</small></a>
       <div class="tiles">
         ${SECTIONS.map((s) => `<a class="tile" href="#${s.route}"><span class="tile-icon">${s.icon}</span><b>${s.title}</b><small>${esc(s.desc())}</small></a>`).join('')}
       </div>`;
@@ -445,7 +446,7 @@
     return `
       <section class="card">
         <h3>עובדים</h3>
-        ${can.assignRoles() ? '<p class="muted small">כמנהל/ת חנות אפשר לקבוע את התפקיד של כל עובד. עובד חדש מקבל אוטומטית "מוכרן".</p>' : '<p class="muted small">רק מנהל החנות יכול לשנות תפקידים.</p>'}
+        ${can.assignRoles() ? '<p class="muted small">כמנהל/ת חנות אפשר לקבוע את התפקיד של כל עובד. עובד חדש בסניף מקבל אוטומטית "מוכרן". את העובדים משבץ לסניף ה־dev.</p>' : '<p class="muted small">רק מנהל החנות יכול לשנות תפקידים.</p>'}
         <ul class="staff">
           ${staff.map((s) => `
             <li>
@@ -453,7 +454,7 @@
               <div class="grow"><b>${esc(s.name)}${s.uid === me.uid ? ' (אני)' : ''}</b><small dir="ltr">${esc(s.email)}</small></div>
               ${can.assignRoles()
                 ? `<select data-uid="${esc(s.uid)}" aria-label="תפקיד של ${esc(s.name)}">${S.state.roles.map((r) => `<option value="${esc(r.id)}" ${effRole(s.role) === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
-                   ${s.uid !== me.uid ? `<button class="icon-btn" data-remove="${esc(s.uid)}" aria-label="הסרת ${esc(s.name)}" title="הסרה מהצוות">🗑️</button>` : ''}`
+                   ${isDev() && s.uid !== me.uid ? `<button class="icon-btn" data-remove="${esc(s.uid)}" aria-label="הסרת ${esc(s.name)}" title="הסרה מהצוות">🗑️</button>` : ''}`
                 : `<span class="badge">${esc(roleName(s.role))}</span>`}
             </li>`).join('')}
         </ul>
@@ -484,7 +485,7 @@
     root.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => {
       const s = S.state.staff.find((x) => x.uid === b.dataset.remove);
       openModal(`<div class="modal-head"><h3>הסרת ${esc(s.name)}?</h3><button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
-        <p>העובד/ת יוסר/ו מרשימת הצוות.${S.state.mode === 'firebase' ? ' אם יתחבר/ו שוב — יחזרו כמוכרן.' : ''}</p>
+        <p>העובד/ת יוסר/ו מהסניף ולא תהיה לו/ה גישה אליו (אפשר לשבץ שוב ב"כל העובדים").</p>
         <div class="row end"><button class="btn" data-close>ביטול</button><button class="btn danger" id="doRemove">הסרה</button></div>`, (m) => {
         $('#doRemove', m).addEventListener('click', async () => { if (await run(() => S.removeStaff(s.uid), 'הוסר')) closeModal(); });
       });
@@ -519,10 +520,15 @@
   function viewStores() {
     const st = S.state;
     const u = st.user;
-    const list = st.stores;
-    const canJoin = !u.isDev && !u.viewer;
+    const list = (u.isDev || u.viewer) ? st.stores : myStores();
+    if (!list.length && !u.isDev) return `
+      <section class="card waiting">
+        <div class="auth-logo">⏳</div>
+        <h3>ממתין/ה לשיבוץ</h3>
+        <p class="muted">עוד לא קיבלת גישה לאף סניף. ה־dev צריך לשבץ אותך לסניף — ואז הוא יופיע כאן מיד, בלי לרענן.</p>
+      </section>`;
     return `
-      <p class="muted">${u.isDev ? 'כ־dev אפשר להיכנס לכל חנות.' : u.viewer ? 'בחרו חנות לצפייה.' : 'בחרו את החנות שלכם. בחנות חדשה מצטרפים כ"מוכרן", ומנהל החנות קובע את התפקיד.'}</p>
+      <p class="muted">${u.isDev ? 'כ־dev אפשר להיכנס לכל חנות.' : u.viewer ? 'בחרו חנות לצפייה.' : 'הסניפים שיש לך גישה אליהם:'}</p>
       ${list.length ? `<ul class="stores">
         ${list.map((s) => {
           const mem = st.memberOf[s.id];
@@ -531,26 +537,15 @@
           return `<li class="store-row ${cur ? 'on' : ''}">
             <span class="tile-icon">🏬</span>
             <div class="grow"><b>${esc(s.name)}</b><small>${mem ? esc(roleNameIn(rolesOf(s), mem.role)) : u.isDev ? 'dev' : 'לא בצוות'}${cur ? ' · החנות הנוכחית' : ''}</small></div>
-            ${open ? `<button class="btn ${cur ? '' : 'primary'}" data-open="${esc(s.id)}">${cur ? 'פתיחה' : 'כניסה'}</button>`
-              : canJoin ? `<button class="btn" data-join="${esc(s.id)}">הצטרפות</button>` : ''}
+            ${open ? `<button class="btn ${cur ? '' : 'primary'}" data-open="${esc(s.id)}">${cur ? 'פתיחה' : 'כניסה'}</button>` : ''}
           </li>`;
         }).join('')}
-      </ul>` : `<p class="empty">אין עדיין חנויות.${u.isDev ? '' : ' ה־dev צריך להוסיף חנות.'}</p>`}
-      ${u.isDev ? '<a class="btn wide" href="#admin">🛠️ ניהול חנויות — הוספה וקביעת מנהלים</a>' : ''}`;
+      </ul>` : '<p class="empty">אין עדיין חנויות.</p>'}
+      ${u.isDev ? '<a class="btn wide" href="#admin">🛠️ ניהול חנויות — הוספה וקביעת מנהלים</a><a class="btn wide" href="#people">🧑‍🤝‍🧑 כל העובדים — שיבוץ לסניפים</a>' : ''}`;
   }
   function mountStores(root) {
     root.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
       try { S.selectStore(b.dataset.open); location.hash = '#'; } catch (e) { toast(e.message); }
-    }));
-    root.querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => {
-      const s = storeOf(b.dataset.join);
-      openModal(`<div class="modal-head"><h3>להצטרף ל"${esc(s.name)}"?</h3><button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
-        <p>תצטרפ/י לצוות כ"מוכרן". מנהל החנות יוכל לשנות את התפקיד.</p>
-        <div class="row end"><button class="btn" data-close>ביטול</button><button class="btn primary" id="doJoin">הצטרפות</button></div>`, (m) => {
-        $('#doJoin', m).addEventListener('click', async () => {
-          if (await run(() => S.joinStore(s.id), `הצטרפת ל${s.name}`)) { closeModal(); location.hash = '#'; }
-        });
-      });
     }));
   }
 
@@ -583,7 +578,7 @@
           <button class="btn wide" data-open="${esc(s.id)}">כניסה לחנות</button>
         </section>`;
       }).join('') || '<p class="empty">אין עדיין חנויות.</p>'}
-      <p class="note">ברשימה מופיעים כל מי שנרשם לאתר. מי שעוד לא נרשם — צריך קודם להירשם, ואז אפשר לקבוע אותו כמנהל.</p>`;
+      <p class="note">ברשימה מופיעים כל מי שנרשם לאתר. מי שעוד לא נרשם — צריך קודם להירשם, ואז אפשר לקבוע אותו כמנהל. לשיבוץ כל העובדים לסניפים: <a href="#people">כל העובדים</a>.</p>`;
   }
   function mountAdmin(root) {
     $('#newStore', root).addEventListener('submit', async (e) => {
@@ -635,6 +630,57 @@
     }));
   }
 
+  // ------------------------------------------------------------------ כל העובדים (dev): מי רשום, ולאיזה סניפים יש לו גישה
+  let peopleFilter = '';
+  function viewPeople() {
+    const st = S.state;
+    const me = st.user;
+    const access = (uid) => st.stores.filter((s) => (st.storeStaff[s.id] || []).some((x) => x.id === uid));
+    const q = peopleFilter.trim().toLowerCase();
+    const people = st.users.filter((u) => u.uid !== me.uid)
+      .filter((u) => !q || (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q))
+      .sort((a, b) => (access(a.uid).length ? 1 : 0) - (access(b.uid).length ? 1 : 0) || (a.name || '').localeCompare(b.name || '', 'he'));
+    const waiting = st.users.filter((u) => u.uid !== me.uid && !access(u.uid).length).length;
+    return `
+      <p class="muted">כל מי שנרשם לאתר. סמנו לכל עובד/ת לאיזה סניפים יש גישה ובאיזה תפקיד. מי שלא משובץ לאף סניף — לא יכול לעשות כלום באתר.</p>
+      <div class="stats"><span class="stat free"><b>${st.users.filter((u) => u.uid !== me.uid).length}</b> רשומים</span><span class="stat busy"><b>${waiting}</b> ממתינים לשיבוץ</span></div>
+      <input id="peopleQ" class="search" type="search" placeholder="חיפוש לפי שם או מייל" value="${esc(peopleFilter)}" aria-label="חיפוש עובד">
+      ${!st.stores.length ? '<p class="note">קודם צריך להוסיף סניף ב<a href="#admin">ניהול חנויות</a>.</p>' : ''}
+      ${people.length ? people.map((u) => {
+        const acc = access(u.uid);
+        return `<section class="card person ${acc.length ? '' : 'pending'}">
+          <div class="who"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span>
+            <div class="grow"><b>${esc(u.name || 'ללא שם')}</b><small dir="ltr">${esc(u.email || '')}</small></div>
+            ${acc.length ? `<span class="badge">${acc.length === 1 ? 'סניף אחד' : acc.length + ' סניפים'}</span>` : '<span class="badge warn">ממתין לשיבוץ</span>'}</div>
+          <ul class="access">
+            ${st.stores.map((s) => {
+              const m = (st.storeStaff[s.id] || []).find((x) => x.id === u.uid);
+              return `<li><label><input type="checkbox" data-acc="${esc(s.id)}|${esc(u.uid)}" ${m ? 'checked' : ''}><span>${esc(s.name)}</span></label>
+                ${m ? `<select data-accrole="${esc(s.id)}|${esc(u.uid)}" aria-label="תפקיד של ${esc(u.name)} ב${esc(s.name)}">${rolesOf(s).map((r) => `<option value="${esc(r.id)}" ${(rolesOf(s).some((x) => x.id === m.role) ? m.role : S.DEFAULT_ROLE) === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>` : ''}</li>`;
+            }).join('')}
+          </ul>
+        </section>`;
+      }).join('') : `<p class="empty">${q ? 'לא נמצאו עובדים.' : 'עוד אף אחד לא נרשם לאתר.'}</p>`}`;
+  }
+  function mountPeople(root) {
+    const qi = $('#peopleQ', root);
+    qi.addEventListener('input', () => { peopleFilter = qi.value; const pos = qi.selectionStart; lastKey = ''; render(); const n = $('#peopleQ'); n.focus(); n.setSelectionRange(pos, pos); });
+    root.querySelectorAll('[data-acc]').forEach((cb) => cb.addEventListener('change', async () => {
+      const [sid, uid] = cb.dataset.acc.split('|');
+      const u = S.state.users.find((x) => x.uid === uid) || {};
+      cb.disabled = true;
+      const ok = await run(() => S.setAccess(sid, uid, cb.checked), `${u.name || 'העובד/ת'}: ${cb.checked ? 'קיבל/ה גישה ל' : 'הוסר/ה מ'}${storeName(sid)}`);
+      if (!ok) cb.checked = !cb.checked;
+      cb.disabled = false;
+    }));
+    root.querySelectorAll('[data-accrole]').forEach((sel) => sel.addEventListener('change', async () => {
+      const [sid, uid] = sel.dataset.accrole.split('|');
+      const u = S.state.users.find((x) => x.uid === uid) || {};
+      sel.blur();
+      await run(() => S.setStoreRole(sid, uid, sel.value), `${u.name || 'העובד/ת'} ב${storeName(sid)}: ${roleNameIn(rolesOf(storeOf(sid)), sel.value)}`);
+    }));
+  }
+
   // ------------------------------------------------------------------ חשבון
   function viewAccount() {
     const u = S.state.user;
@@ -664,6 +710,7 @@
     team: { title: () => 'צוות ותפקידים', view: viewTeam, mount: mountTeam, inStore: true },
     stores: { title: () => 'חנויות', view: viewStores, mount: mountStores },
     admin: { title: () => 'ניהול חנויות', view: viewAdmin, mount: mountAdmin, dev: true },
+    people: { title: () => 'כל העובדים', view: viewPeople, mount: mountPeople, dev: true },
     account: { title: () => 'החשבון שלי', view: viewAccount, mount: mountAccount },
   };
   const currentRoute = () => (location.hash.replace(/^#\/?/, '').split('?')[0]);
@@ -704,7 +751,7 @@
     // לא מרנדרים מחדש תוך כדי הקלדה בשדה בדף
     const active = document.activeElement;
     const key = 'r|' + shown + '|' + (st.storeId || '');
-    const typing = active && view.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && lastKey === key;
+    const typing = active && view.contains(active) && (/^(TEXTAREA|SELECT)$/.test(active.tagName) || (active.tagName === 'INPUT' && !/^(checkbox|radio)$/.test(active.type))) && lastKey === key;
     if (!typing) {
       view.innerHTML = r.view();
       if (r.mount) r.mount(view);

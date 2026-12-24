@@ -299,17 +299,19 @@
         await A.update('users/' + me.uid, { name });
         for (const sid of Object.keys(state.memberOf)) await A.update(sp(sid, 'staff/' + me.uid), { name });
       }),
-      joinStore: wrap(async (sid) => {
-        await A.set(sp(sid, 'staff/' + me.uid), { name: state.user.name, email: state.user.email || '', role: DEFAULT_ROLE, createdAt: Date.now() });
-        state.memberOf[sid] = { role: DEFAULT_ROLE };
-        selectStore(sid);
-      }),
-      leaveStore: wrap(async (sid) => {
-        await A.del(sp(sid, 'staff/' + me.uid));
-        await A.del(sp(sid, 'floor/' + me.uid)).catch(() => {});
-        if (state.storeId === sid) selectStore(null);
-      }),
       // ---- dev
+      // גישה לסניף: רק ה־dev נותן ולוקח. מי שלא שובץ לאף סניף לא יכול לעשות כלום.
+      setAccess: wrap(async (sid, uid, on) => {
+        const cur = (state.storeStaff[sid] || []).find((x) => x.id === uid);
+        if (on) {
+          if (cur) return;
+          const u = state.users.find((x) => x.uid === uid) || {};
+          await A.set(sp(sid, 'staff/' + uid), { name: u.name || '', email: u.email || '', role: DEFAULT_ROLE, createdAt: Date.now() });
+        } else {
+          await A.del(sp(sid, 'staff/' + uid));
+          await A.del(sp(sid, 'floor/' + uid)).catch(() => {});
+        }
+      }),
       createStore: wrap(async (name) => {
         const sid = 's' + rid(10);
         await A.set(sp(sid), { name: name.trim(), roomCount: DEFAULT_ROOMS, roles: [], createdAt: Date.now(), createdBy: me.uid });
@@ -497,7 +499,7 @@
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     register: (...a) => auth.register(...a), login: (...a) => auth.login(...a), logout: (...a) => auth.logout(...a),
     selectStore: (sid) => core.selectStore(sid),
-    saveProfile: C('saveProfile'), updateName: C('updateName'), joinStore: C('joinStore'), leaveStore: C('leaveStore'),
+    saveProfile: C('saveProfile'), updateName: C('updateName'), setAccess: C('setAccess'),
     createStore: C('createStore'), renameStore: C('renameStore'), deleteStore: C('deleteStore'), setStoreRole: C('setStoreRole'),
     setRole: C('setRole'), removeStaff: C('removeStaff'), saveRoles: C('saveRoles'),
     setRoomCount: C('setRoomCount'), updateRoom: C('updateRoom'), setFloor: C('setFloor'),
