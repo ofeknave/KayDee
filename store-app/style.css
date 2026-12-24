@@ -278,3 +278,4 @@ button.pos:hover { border-color: var(--accent); }
 .admin-store .chips { margin-bottom: 8px; }
 .chip-x { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0 0 0 2px; margin-inline-start: 6px; opacity: .7; }
 .chip-x:hover { opacity: 1; }
+.center { text-align: center; }

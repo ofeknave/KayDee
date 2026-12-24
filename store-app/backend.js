@@ -56,7 +56,7 @@
 
   const listeners = new Set();
   const state = {
-    ready: false, mode: 'local', user: null, needsName: false, loadError: '',
+    ready: false, mode: 'local', user: null, needsName: false, loadError: '', notice: '',
     stores: [], storeId: null, storeStaff: {}, memberOf: {}, users: [],
     config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {},
   };
@@ -330,6 +330,24 @@
   }
 
   // ------------------------------------------------------------------ התחברות
+  // המשתמש נשמר במכשיר 30 יום מההתחברות — בלי להתחבר שוב בכל כניסה. אחרי 30 יום מבקשים להתחבר מחדש.
+  const SESSION_DAYS = 30;
+  const SESSION_TTL = SESSION_DAYS * 24 * 60 * 60 * 1000;
+  const Session = {
+    key: (uid) => 'store-app:loginAt:' + uid,
+    mark(uid) { LS.setItem(Session.key(uid), String(Date.now())); },
+    clear(uid) { if (uid) LS.removeItem(Session.key(uid)); },
+    // מי שכבר היה מחובר לפני העדכון — הספירה מתחילה עכשיו
+    expired(uid) { const t = Number(LS.getItem(Session.key(uid))); if (!t) { Session.mark(uid); return false; } return Date.now() - t > SESSION_TTL; },
+  };
+  const EXPIRED_MSG = `עברו ${SESSION_DAYS} יום מההתחברות האחרונה במכשיר הזה — התחברו שוב.`;
+  // בדיקה גם כשהאתר נשאר פתוח (למשל טאבלט בחנות)
+  function watchExpiry(currentUid, expire) {
+    const check = () => { const uid = currentUid(); if (uid && Session.expired(uid)) expire(); };
+    setInterval(check, 10 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  }
+
   function LocalAuth(core) {
     const KEY = 'store-app:auth', SESSION = 'store-app:session';
     const load = () => { try { return JSON.parse(LS.getItem(KEY)) || []; } catch (e) { return []; } };
@@ -341,12 +359,15 @@
       let h = 5381; for (const c of s) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return 'x' + h;
     }
     const norm = (e) => String(e || '').trim().toLowerCase();
-    const start = (u) => core.signedIn({ uid: u.uid, email: u.email, isDev: DEV_EMAILS.includes(u.email), canWrite: true });
+    const start = (u) => { state.notice = ''; core.signedIn({ uid: u.uid, email: u.email, isDev: DEV_EMAILS.includes(u.email), canWrite: true }); };
+    const expire = () => { const uid = LS.getItem(SESSION); LS.removeItem(SESSION); Session.clear(uid); state.notice = EXPIRED_MSG; core.signedOut(); };
     return {
       mode: 'local',
       async init() {
         const u = load().find((x) => x.uid === LS.getItem(SESSION));
-        if (u) start(u); else core.signedOut();
+        if (u && Session.expired(u.uid)) expire();
+        else if (u) start(u); else core.signedOut();
+        watchExpiry(() => LS.getItem(SESSION), expire);
       },
       async register(name, email, pass) {
         email = norm(email);
@@ -358,6 +379,7 @@
         const u = { uid: 'u' + rid(10), email, pass: await hash(pass) };
         LS.setItem(KEY, JSON.stringify(all.concat([u])));
         LS.setItem(SESSION, u.uid);
+        Session.mark(u.uid);
         start(u);
         await core.saveProfile(name, email);
       },
@@ -365,15 +387,18 @@
         const u = load().find((x) => x.email === norm(email));
         if (!u || u.pass !== await hash(pass)) throw new Error('המייל או הסיסמה שגויים');
         LS.setItem(SESSION, u.uid);
+        Session.mark(u.uid);
         start(u);
       },
-      async logout() { LS.removeItem(SESSION); core.signedOut(); },
+      async logout() { Session.clear(LS.getItem(SESSION)); LS.removeItem(SESSION); core.signedOut(); },
     };
   }
 
   function FirebaseAuth(cfg, setCore) {
     const VER = '10.14.1';
-    let auth, authM, core, pendingName = '';
+    let auth, authM, core, pendingName = '', fresh = false;
+    // fresh — התחברות שקורית עכשיו (ולא משתמש שנשמר במכשיר): מתחילים ממנה את ספירת 30 הימים
+    const signInNow = async (fn) => { fresh = true; try { return await fn(); } catch (e) { fresh = false; throw e; } };
     return {
       mode: 'firebase',
       async init() {
@@ -381,11 +406,16 @@
         const [appM, aM, fs] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
         const app = appM.initializeApp(cfg);
         authM = aM;
-        auth = authM.getAuth(app); auth.languageCode = 'he';
+        // שמירת המשתמש במכשיר (IndexedDB, ואם אין — localStorage), כך שלא צריך להתחבר בכל כניסה
+        auth = authM.initializeAuth(app, { persistence: [authM.indexedDBLocalPersistence, authM.browserLocalPersistence] });
+        auth.languageCode = 'he';
+        watchExpiry(() => auth.currentUser && auth.currentUser.uid, () => { state.notice = EXPIRED_MSG; Session.clear(auth.currentUser && auth.currentUser.uid); authM.signOut(auth); });
         const A = FirebaseAdapter(fs, fs.getFirestore(app));
         core = setCore(Core(A));
         authM.onAuthStateChanged(auth, async (u) => {
           if (!u) { core.signedOut(); return; }
+          if (fresh) { fresh = false; Session.mark(u.uid); state.notice = ''; }
+          else if (Session.expired(u.uid)) { Session.clear(u.uid); state.notice = EXPIRED_MSG; authM.signOut(auth); return; }
           const email = (u.email || '').toLowerCase();
           try {
             const p = await A.get('users/' + u.uid);
@@ -398,11 +428,11 @@
       register: wrap(async (name, email, pass) => {
         if (!name.trim()) throw new Error('צריך למלא שם');
         pendingName = name.trim();
-        const cred = await authM.createUserWithEmailAndPassword(auth, email.trim(), pass);
+        const cred = await signInNow(() => authM.createUserWithEmailAndPassword(auth, email.trim(), pass));
         await authM.updateProfile(cred.user, { displayName: pendingName }).catch(() => {});
       }),
-      login: wrap((email, pass) => authM.signInWithEmailAndPassword(auth, email.trim(), pass)),
-      logout: wrap(() => authM.signOut(auth)),
+      login: wrap((email, pass) => signInNow(() => authM.signInWithEmailAndPassword(auth, email.trim(), pass))),
+      logout: wrap(() => { Session.clear(auth.currentUser && auth.currentUser.uid); return authM.signOut(auth); }),
     };
   }
 
@@ -443,7 +473,7 @@
   const C = (name) => (...a) => { if (!core) return Promise.reject(new Error('עוד טוען…')); return core[name](...a); };
 
   window.Store = {
-    state, BUILTIN_ROLES, DEFAULT_ROLE, COLORS, MAX_ROOMS, FLOOR_POSITIONS, FLOOR_TTL, activePositions,
+    state, SESSION_DAYS, BUILTIN_ROLES, DEFAULT_ROLE, COLORS, MAX_ROOMS, FLOOR_POSITIONS, FLOOR_TTL, activePositions,
     get impl() { return auth; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     register: (...a) => auth.register(...a), login: (...a) => auth.login(...a), logout: (...a) => auth.logout(...a),
