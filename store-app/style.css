@@ -291,3 +291,13 @@ button.pos:hover { border-color: var(--accent); }
 .access input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
 .access select { background: var(--card-2); max-width: 45%; }
 .waiting { text-align: center; }
+
+/* רשימה נפתחת של סניפים לכל עובד */
+.dd { border: 1px solid var(--border); border-radius: 16px; background: var(--card-2); overflow: hidden; }
+.dd.open { border-color: var(--accent); }
+.dd-btn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; min-height: 48px; background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+.dd-btn .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-arrow { color: var(--accent); transition: transform .15s; }
+.dd.open .dd-arrow { transform: rotate(180deg); }
+.dd-list { padding: 0 14px 4px; }
+.dd-list li:first-child { border-top: 1px solid var(--border); }
