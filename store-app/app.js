@@ -675,7 +675,16 @@
     const view = $('#view');
     document.body.classList.toggle('logged-out', !st.user);
     if (!st.ready) { view.innerHTML = '<p class="empty">טוען…</p>'; return; }
-    if (st.loadError) { view.innerHTML = `<p class="empty">${esc(st.loadError)}</p>`; return; }
+    if (st.loadError) {
+      if (lastKey !== 'err|' + st.loadError) {
+        view.innerHTML = `<section class="card"><p>⚠️ ${esc(st.loadError)}</p>
+          <div class="row"><button class="btn primary" id="errReload">רענון</button>${st.mode === 'claude' ? '' : '<button class="btn" id="errOut">התנתקות</button>'}</div></section>`;
+        $('#errReload').addEventListener('click', () => location.reload());
+        if ($('#errOut')) $('#errOut').addEventListener('click', async () => { await run(() => S.logout()); location.reload(); });
+        lastKey = 'err|' + st.loadError;
+      }
+      return;
+    }
     let route = currentRoute();
     // בלי משתמש מחובר — מסך ההתחברות (בפעם הראשונה וגם אחרי התנתקות). אחרי שמתחברים, ההתחברות נמצאת רק בתפריט.
     if (!st.user) {
