@@ -103,8 +103,9 @@
           ${authTab === 'register' ? '<label>שם מלא<input name="name" autocomplete="name" required></label>' : ''}
           <label>מייל<input name="email" type="email" autocomplete="email" inputmode="email" dir="ltr" required></label>
           <label>סיסמה<input name="pass" type="password" autocomplete="${authTab === 'register' ? 'new-password' : 'current-password'}" dir="ltr" required minlength="6"></label>
-          <p class="err" id="authErr" role="alert"></p>
+          <p class="err" id="authErr" role="alert">${esc(S.state.notice || '')}</p>
           <button class="btn primary" type="submit">${authTab === 'register' ? 'יצירת משתמש' : 'כניסה'}</button>
+          <p class="muted small center">המשתמש נשמר במכשיר הזה ל־${S.SESSION_DAYS} יום — לא צריך להתחבר בכל כניסה.</p>
         </form>
         ${S.state.mode === 'local' ? '<p class="note">מצב מקומי: המשתמשים והנתונים נשמרים בדפדפן הזה בלבד. לחיבור כל העובדים — ראו README.</p>' : ''}
       </section>`;
@@ -679,7 +680,7 @@
     // בלי משתמש מחובר — מסך ההתחברות (בפעם הראשונה וגם אחרי התנתקות). אחרי שמתחברים, ההתחברות נמצאת רק בתפריט.
     if (!st.user) {
       $('#pageTitle').textContent = APP();
-      const key = 'login|' + authTab + '|' + st.mode;
+      const key = 'login|' + authTab + '|' + st.mode + '|' + (st.notice || '');
       if (key !== lastKey || !$('#authForm')) { view.innerHTML = viewLogin(); mountLogin(view); lastKey = key; }
       closeModal();
       return;
