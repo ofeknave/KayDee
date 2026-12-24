@@ -199,10 +199,10 @@
         </div>
         ${can.roomCount() ? '<button class="btn" id="countBtn">⚙️ מספר תאים</button>' : ''}
       </div>
-      <p class="hint">לחיצה קצרה — סימון תפוס (אדום) / פנוי · לחיצה ארוכה — פרטי התא וצביעה · הטיימר מראה כמה זמן התא תפוס, ואחרי 10 דקות מספר התא מהבהב</p>
       ${rooms.length ? `<div class="rooms" id="rooms">
         ${rooms.map((r) => `<button class="${roomClass(r)}" data-id="${esc(r.id)}" aria-label="תא ${r.n}${r.occupied ? ', תפוס' : ', פנוי'}">${roomInner(r)}</button>`).join('')}
       </div>` : '<p class="empty">אין עדיין תאים.</p>'}
+      <p class="hint">לחיצה קצרה — סימון תפוס (אדום) / פנוי · לחיצה ארוכה — פרטי התא וצביעה · הטיימר מראה כמה זמן התא תפוס, ואחרי 10 דקות מספר התא מהבהב</p>
       ${syncNote()}`;
   }
 

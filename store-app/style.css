@@ -327,3 +327,5 @@ button.pos:hover { border-color: var(--accent); }
 .chat-form { position: fixed; bottom: 0; inset-inline: 0; display: flex; gap: 8px; align-items: flex-end; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border); max-width: 760px; margin: 0 auto; }
 .chat-form textarea { flex: 1; resize: none; min-height: 46px; max-height: 140px; border-radius: 22px; padding: 11px 16px; }
 .chat-form .btn { flex-shrink: 0; }
+.rooms + .hint { margin: 18px 0 0; }
+.rooms-head + .rooms { margin-top: 18px; }
