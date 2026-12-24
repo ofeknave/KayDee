@@ -652,7 +652,8 @@
         return `<section class="card person ${acc.length ? '' : 'pending'}">
           <div class="who"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span>
             <div class="grow"><b>${esc(u.name || 'ללא שם')}</b><small dir="ltr">${esc(u.email || '')}</small></div>
-            ${acc.length ? `<span class="badge">${acc.length === 1 ? 'סניף אחד' : acc.length + ' סניפים'}</span>` : '<span class="badge warn">ממתין לשיבוץ</span>'}</div>
+            ${acc.length ? `<span class="badge">${acc.length === 1 ? 'סניף אחד' : acc.length + ' סניפים'}</span>` : '<span class="badge warn">ממתין לשיבוץ</span>'}
+            <button class="icon-btn" data-deluser="${esc(u.uid)}" aria-label="מחיקת ${esc(u.name)} מהמערכת" title="מחיקה מהמערכת">🗑️</button></div>
           <div class="dd ${openPeople.has(u.uid) ? 'open' : ''}">
             <button class="dd-btn" data-dd="${esc(u.uid)}" aria-expanded="${openPeople.has(u.uid)}" aria-controls="dd-${esc(u.uid)}">
               <span class="grow">${acc.length ? esc(acc.map((s) => s.name).join(', ')) : 'בחרו סניפים…'}</span><span class="dd-arrow">▾</span>
@@ -666,9 +667,36 @@
             </ul>` : ''}
           </div>
         </section>`;
-      }).join('') : `<p class="empty">${q ? 'לא נמצאו עובדים.' : 'עוד אף אחד לא נרשם לאתר.'}</p>`}`;
+      }).join('') : `<p class="empty">${q ? 'לא נמצאו עובדים.' : (st.removedUsers || []).length ? 'אין עובדים פעילים.' : 'עוד אף אחד לא נרשם לאתר.'}</p>`}
+      ${(st.removedUsers || []).length ? `<section class="card">
+        <h3>הוסרו מהמערכת (${st.removedUsers.length})</h3>
+        <p class="muted small">אין להם גישה לשום דבר. אם יתחברו — יראו שהחשבון הוסר.</p>
+        <ul class="staff">${st.removedUsers.slice().sort((a, b) => (b.removedAt || 0) - (a.removedAt || 0)).map((u) => `<li>
+          <span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span>
+          <div class="grow"><b>${esc(u.name || 'ללא שם')}</b><small dir="ltr">${esc(u.email || '')}</small></div>
+          <button class="btn" data-restore="${esc(u.uid)}">שחזור</button></li>`).join('')}</ul>
+      </section>` : ''}`;
   }
   function mountPeople(root) {
+    root.querySelectorAll('[data-deluser]').forEach((b) => b.addEventListener('click', () => {
+      const u = S.state.users.find((x) => x.uid === b.dataset.deluser);
+      if (!u) return;
+      const n = S.state.stores.filter((s) => (S.state.storeStaff[s.id] || []).some((x) => x.id === u.uid)).length;
+      openModal(`<div class="modal-head"><h3>למחוק את ${esc(u.name || 'המשתמש')} מהמערכת?</h3><button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
+        <p>${n ? `${esc(u.name)} יוסר/ו מ${n === 1 ? 'הסניף' : n + ' הסניפים'} ומסידור הרצפה, ` : ''}ולא תהיה לו/ה גישה לשום דבר באתר. אם יתחבר/ו שוב — יראו שהחשבון הוסר.</p>
+        <p class="muted small">אפשר לשחזר אחר כך (בתחתית הדף). כדי למחוק גם את חשבון ההתחברות עצמו: Firebase Console → Authentication.</p>
+        <div class="row end"><button class="btn" data-close>ביטול</button><button class="btn danger" id="doDelUser">מחיקה</button></div>`, (m) => {
+        $('#doDelUser', m).addEventListener('click', async (e) => {
+          e.target.disabled = true;
+          if (await run(() => S.removeUser(u.uid), `${u.name || 'המשתמש'} נמחק/ה מהמערכת`)) { openPeople.delete(u.uid); closeModal(); } else e.target.disabled = false;
+        });
+      });
+    }));
+    root.querySelectorAll('[data-restore]').forEach((b) => b.addEventListener('click', async () => {
+      const u = (S.state.removedUsers || []).find((x) => x.uid === b.dataset.restore) || {};
+      b.disabled = true;
+      if (!(await run(() => S.restoreUser(b.dataset.restore), `${u.name || 'המשתמש'} שוחזר/ה — עכשיו ממתין/ה לשיבוץ`))) b.disabled = false;
+    }));
     root.querySelectorAll('[data-dd]').forEach((b) => b.addEventListener('click', () => {
       const uid = b.dataset.dd;
       if (openPeople.has(uid)) openPeople.delete(uid); else openPeople.add(uid);

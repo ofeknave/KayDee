@@ -57,7 +57,7 @@
   const listeners = new Set();
   const state = {
     ready: false, mode: 'local', user: null, needsName: false, loadError: '', notice: '',
-    stores: [], storeId: null, storeStaff: {}, memberOf: {}, users: [],
+    stores: [], storeId: null, storeStaff: {}, memberOf: {}, users: [], removedUsers: [],
     config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {},
   };
   const emit = () => listeners.forEach((fn) => fn(state));
@@ -160,7 +160,7 @@
       Object.keys(memberSubs).forEach((k) => { try { memberSubs[k](); } catch (e) { /* ignore */ } delete memberSubs[k]; delete memberLoaded[k]; });
       clearTimeout(loadTimer);
       profile = null; profileLoaded = storesLoaded = false; profileTried = false;
-      Object.assign(state, { ready: false, user: null, needsName: false, loadError: '', stores: [], storeId: null, storeStaff: {}, memberOf: {}, users: [], config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {} });
+      Object.assign(state, { ready: false, user: null, needsName: false, loadError: '', stores: [], storeId: null, storeStaff: {}, memberOf: {}, users: [], removedUsers: [], config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {} });
     }
     const membersReady = () => state.stores.every((s) => memberLoaded[s.id]);
     const canOpen = (sid) => me && (me.isDev || me.canWrite === false || !!state.memberOf[sid]);
@@ -173,6 +173,12 @@
       if (!profile && me.canWrite === false) {
         state.user = { uid: me.uid, name: 'צופה', email: '', role: '__viewer', viewer: true, isDev: false };
         state.needsName = false;
+      } else if (profile && profile.removed) {
+        // ה־dev מחק את המשתמש מהמערכת — אין גישה לשום דבר
+        state.user = null; state.needsName = false;
+        state.loadError = 'החשבון שלך הוסר מהמערכת. אם זו טעות — פנו ל־dev.';
+        state.ready = true;
+        return;
       } else if (!profile && me.fallbackName) {
         // באתר עצמו (Firebase/מקומי): אם חסר פרופיל — יוצרים אותו לבד, במקום לחזור למסך הכניסה
         if (!profileTried) {
@@ -193,6 +199,22 @@
       clearTimeout(loadTimer);
       state.loadError = '';
       state.ready = true;
+    }
+    // מחיקת משתמש מהמערכת (רק dev): מוציאים אותו מכל הסניפים ומסמנים את החשבון כמוסר.
+    // (את חשבון ההתחברות עצמו אפשר למחוק רק ב־Firebase Console → Authentication.)
+    async function removeUser(uid) {
+      if (uid === me.uid) throw new Error('אי אפשר למחוק את עצמך');
+      for (const s of state.stores) {
+        if (!(state.storeStaff[s.id] || []).some((x) => x.id === uid)) continue;
+        await A.del(sp(s.id, 'staff/' + uid));
+        await A.del(sp(s.id, 'floor/' + uid)).catch(() => {});
+      }
+      const u = state.users.find((x) => x.uid === uid) || {};
+      await A.set('users/' + uid, { name: u.name || 'משתמש', email: u.email || '', createdAt: u.createdAt || Date.now(), removed: true, removedAt: Date.now(), removedBy: me.uid });
+    }
+    async function restoreUser(uid) {
+      const u = state.removedUsers.find((x) => x.uid === uid) || {};
+      await A.set('users/' + uid, { name: u.name || 'משתמש', email: u.email || '', createdAt: u.createdAt || Date.now() });
     }
     const publish = () => { compute(); emit(); };
 
@@ -289,7 +311,12 @@
           syncMembers(); autoSelect(); publish();
           if (me.isDev && !list.length && !(meta && meta.fromCache)) migrateLegacy().catch((e) => console.error(e));
         }, (e) => { if (!denied(e)) { storesLoaded = true; publish(); } }));
-        if (me.isDev) base.push(A.watchCol('users', (list) => { state.users = list.map((u) => Object.assign({ uid: u.id }, u)); emit(); }));
+        if (me.isDev) base.push(A.watchCol('users', (list) => {
+          const all = list.map((u) => Object.assign({ uid: u.id }, u));
+          state.users = all.filter((u) => !u.removed);
+          state.removedUsers = all.filter((u) => u.removed);
+          emit();
+        }));
       },
       signedOut() { reset(); me = null; state.ready = true; emit(); },
       selectStore(sid) { if (sid && !canOpen(sid)) throw new Error('אין לך גישה לחנות הזו'); selectStore(sid); },
@@ -300,6 +327,8 @@
         for (const sid of Object.keys(state.memberOf)) await A.update(sp(sid, 'staff/' + me.uid), { name });
       }),
       // ---- dev
+      removeUser: wrap(removeUser),
+      restoreUser: wrap(restoreUser),
       // גישה לסניף: רק ה־dev נותן ולוקח. מי שלא שובץ לאף סניף לא יכול לעשות כלום.
       setAccess: wrap(async (sid, uid, on) => {
         const cur = (state.storeStaff[sid] || []).find((x) => x.id === uid);
@@ -499,7 +528,7 @@
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     register: (...a) => auth.register(...a), login: (...a) => auth.login(...a), logout: (...a) => auth.logout(...a),
     selectStore: (sid) => core.selectStore(sid),
-    saveProfile: C('saveProfile'), updateName: C('updateName'), setAccess: C('setAccess'),
+    saveProfile: C('saveProfile'), updateName: C('updateName'), setAccess: C('setAccess'), removeUser: C('removeUser'), restoreUser: C('restoreUser'),
     createStore: C('createStore'), renameStore: C('renameStore'), deleteStore: C('deleteStore'), setStoreRole: C('setStoreRole'),
     setRole: C('setRole'), removeStaff: C('removeStaff'), saveRoles: C('saveRoles'),
     setRoomCount: C('setRoomCount'), updateRoom: C('updateRoom'), setFloor: C('setFloor'),

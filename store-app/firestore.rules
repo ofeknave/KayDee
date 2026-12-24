@@ -19,10 +19,14 @@ service cloud.firestore {
     function okColor(c) { return c in ['none', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'teal', 'gray']; }
     function okName(n) { return n is string && n.size() > 0 && n.size() <= 40; }
 
-    // משתמשים: כל אחד רואה ומעדכן את עצמו; ה־dev רואה את כולם (כדי לבחור מנהלים)
+    // משתמשים: כל אחד רואה את עצמו; ה־dev רואה את כולם (כדי לשבץ, לקבוע מנהלים ולמחוק)
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isDev());
-      allow create, update: if signedIn() && (request.auth.uid == uid || isDev()) && okName(request.resource.data.name);
+      // כל אחד/ת יוצר/ת ומעדכן/ת את עצמו/ה — אבל לא יכול/ה לבטל מחיקה של ה־dev (removed)
+      allow create: if signedIn() && okName(request.resource.data.name)
+        && (isDev() || (request.auth.uid == uid && !('removed' in request.resource.data)));
+      allow update: if signedIn() && okName(request.resource.data.name)
+        && (isDev() || (request.auth.uid == uid && !('removed' in resource.data) && !('removed' in request.resource.data)));
       allow delete: if isDev();
     }
 
