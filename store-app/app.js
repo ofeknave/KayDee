@@ -81,6 +81,12 @@
     $('#peopleLink').hidden = !isDev();
     document.querySelectorAll('.drawer-nav a[href="#"], .drawer-nav a[href="#rooms"], .drawer-nav a[href="#floor"], .drawer-nav a[href="#team"]')
       .forEach((a) => { a.hidden = !sid; });
+    const chatLink = document.querySelector('.drawer-nav a[href="#chat"]');
+    if (chatLink) {
+      chatLink.hidden = !(sid || S.state.leaderReady);
+      const n = u ? myChats().filter((c) => unread(c.key)).length : 0;
+      chatLink.querySelector('span').textContent = 'צ\'אט' + (n ? ` (${n})` : '');
+    }
     $('#drawerAccount').innerHTML = u
       ? `<a href="#account" class="drawer-item">👤 <span>החשבון שלי</span></a>
          ${S.state.mode === 'claude' ? '' : '<button id="logoutBtn" class="drawer-item">🚪 <span>התנתקות / החלפת משתמש</span></button>'}`
@@ -152,6 +158,7 @@
     { route: 'rooms', icon: '🚪', title: 'תאי מדידה', desc: () => { const o = S.state.rooms.filter((r) => r.occupied).length; return `${o} תפוסים מתוך ${S.state.rooms.length}`; } },
     { route: 'floor', icon: '🗺️', title: 'סידור רצפה', desc: () => { const mine = Object.keys(S.activePositions(S.state.floor[S.state.user.uid])); return mine.length ? 'אני: ' + mine.map(posName).join(', ') : 'לא שובצת עדיין'; } },
     { route: 'team', icon: '👥', title: 'צוות ותפקידים', desc: () => `${S.state.staff.length} עובדים` },
+    { route: 'chat', icon: '💬', title: 'צ\'אט', desc: () => { const n = myChats().filter((c) => unread(c.key)).length; return n ? (n === 1 ? 'צ\'אט אחד עם הודעות חדשות' : `${n} צ'אטים עם הודעות חדשות`) : 'אין הודעות חדשות'; } },
   ];
   function viewHome() {
     const u = S.state.user;
@@ -721,6 +728,156 @@
     }));
   }
 
+  // ------------------------------------------------------------------ צ'אט
+  // צ'אט הסניף (כל הצוות), צ'אטים שהמנהל יוצר לעובדים או לתפקידים מסוימים, וצ'אט מנהלים וסגנים מכל הסניפים
+  const chatParam = () => { const m = location.hash.match(/[?&]c=([^&]+)/); return m ? decodeURIComponent(m[1]) : ''; };
+  const chatHref = (key) => '#chat?c=' + encodeURIComponent(key);
+  const store_ = (() => { try { localStorage.setItem('__c', '1'); localStorage.removeItem('__c'); return localStorage; } catch (e) { const m = {}; return { getItem: (k) => m[k] || null, setItem: (k, v) => { m[k] = String(v); } }; } })();
+  const readKey = (key) => 'store-app:read:' + S.state.user.uid + ':' + (key === 'leaders' ? 'leaders' : S.state.storeId + ':' + key);
+  const metaOf = (key) => (key === 'leaders' ? S.state.leaderMeta : S.state.chatMeta[key.replace(/^store:/, '')]) || {};
+  function unread(key) {
+    const m = metaOf(key);
+    if (!m.lastAt || m.lastBy === S.state.user.uid) return false;
+    return m.lastAt > Number(store_.getItem(readKey(key)) || 0);
+  }
+  const markRead = (key, t) => { if (t && t > Number(store_.getItem(readKey(key)) || 0)) store_.setItem(readKey(key), String(t)); };
+  function chatWho(c) {
+    const roles = (c.roles || []).map((id) => roleName(id));
+    const ppl = (c.members || []).length;
+    return [roles.join(', '), ppl ? (ppl === 1 ? 'עובד/ת אחד/ת' : ppl + ' עובדים') : ''].filter(Boolean).join(' · ');
+  }
+  function myChats() {
+    const st = S.state, u = st.user, out = [];
+    if (!u) return out;
+    if (st.storeId) {
+      out.push({ key: 'store:all', icon: '💬', name: 'צ\'אט הסניף', sub: 'כל הצוות של ' + storeName(st.storeId) });
+      st.chats.forEach((c) => {
+        if (mgr() || (c.members || []).includes(u.uid) || (c.roles || []).includes(u.role)) out.push({ key: 'store:' + c.id, icon: '👥', name: c.name, sub: chatWho(c), def: c });
+      });
+    }
+    if (st.leaderReady) out.push({ key: 'leaders', icon: '👔', name: 'מנהלים וסגנים', sub: 'כל הסניפים · סגני מנהל ומעלה' });
+    return out;
+  }
+  const chatTitle = () => { const k = chatParam(); const c = k && myChats().find((x) => x.key === k); return c ? c.name : 'צ\'אט'; };
+  const shortTime = (t) => {
+    const d = new Date(t), now = new Date();
+    return d.toDateString() === now.toDateString() ? hhmm(t) : d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' }) + ' ' + hhmm(t);
+  };
+
+  function viewChat() {
+    const key = chatParam();
+    if (key) return viewThread(key);
+    const list = myChats();
+    return `
+      ${mgr() && S.state.storeId ? '<button class="btn primary wide" id="newChat">➕ צ\'אט חדש — לעובדים או לתפקידים מסוימים</button>' : ''}
+      ${list.length ? `<ul class="chats">${list.map((c) => {
+        const m = metaOf(c.key), un = unread(c.key);
+        return `<li><a class="chat-row ${un ? 'unread' : ''}" href="${chatHref(c.key)}">
+          <span class="tile-icon">${c.icon}</span>
+          <div class="grow"><b>${esc(c.name)}</b>
+            <small>${m.lastAt ? esc((m.lastName ? m.lastName + ': ' : '') + (m.lastText || '')) : esc(c.sub)}</small></div>
+          <span class="chat-side">${m.lastAt ? `<small>${shortTime(m.lastAt)}</small>` : ''}${un ? '<span class="dot" aria-label="הודעות חדשות"></span>' : ''}</span>
+        </a></li>`;
+      }).join('')}</ul>` : '<p class="empty">אין צ\'אטים. בחרו סניף כדי לראות את הצ\'אטים שלו.</p>'}`;
+  }
+  function viewThread(key) {
+    const c = myChats().find((x) => x.key === key);
+    if (!c) return '<p class="empty">אין לך גישה לצ\'אט הזה.</p><a class="btn wide" href="#chat">לכל הצ\'אטים</a>';
+    return `
+      <div class="chat-head"><span class="tile-icon">${c.icon}</span><div class="grow"><small class="muted">${esc(c.sub)}</small></div>
+        ${c.def && mgr() ? '<button class="icon-btn" id="editChat" aria-label="עריכת הצ\'אט" title="עריכת הצ\'אט">⚙️</button>' : ''}</div>
+      <div id="msgs" class="msgs" aria-live="polite"></div>
+      ${isViewer() ? `<p class="note">${viewerMsg}</p>` : `<form id="chatForm" class="chat-form">
+        <textarea id="chatText" rows="1" maxlength="1000" placeholder="כתבו הודעה…" aria-label="הודעה"></textarea>
+        <button class="btn primary" type="submit" aria-label="שליחה">שליחה</button>
+      </form>`}`;
+  }
+  function msgsHtml() {
+    const ch = S.state.chat, me = S.state.user;
+    if (!ch || !ch.loaded) return '<p class="empty">טוען…</p>';
+    if (ch.error) return `<p class="empty">${esc(ch.error)}</p>`;
+    if (!ch.msgs.length) return '<p class="empty">עוד אין הודעות. כתבו את הראשונה 👋</p>';
+    let day = '';
+    return ch.msgs.map((m) => {
+      const d = new Date(m.t).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric' });
+      const sep = d !== day ? `<div class="day">${esc(d)}</div>` : '';
+      day = d;
+      const mine = m.uid === me.uid;
+      return `${sep}<div class="msg ${mine ? 'me' : ''}">
+        ${mine ? '' : `<b>${esc(m.name || 'עובד/ת')}${m.store ? ` <small>· ${esc(m.store)}</small>` : ''}</b>`}
+        <p>${esc(m.text)}</p><small>${hhmm(m.t)}</small></div>`;
+    }).join('');
+  }
+  function refreshThread(first) {
+    const box = $('#msgs'); const ch = S.state.chat;
+    if (!box || !ch) return;
+    const se = document.scrollingElement;
+    const nearBottom = first || se.scrollHeight - se.scrollTop - window.innerHeight < 120;
+    const sig = ch.loaded + '|' + (ch.error || '') + '|' + ch.msgs.length + '|' + (ch.msgs.length ? ch.msgs[ch.msgs.length - 1].t : 0);
+    if (box.dataset.sig !== sig) { box.innerHTML = msgsHtml(); box.dataset.sig = sig; if (nearBottom) window.scrollTo(0, se.scrollHeight); }
+    if (ch.msgs.length && !document.hidden) markRead(ch.key, ch.msgs[ch.msgs.length - 1].t);
+  }
+  function mountChat(root) {
+    const nb = $('#newChat', root);
+    if (nb) nb.addEventListener('click', () => openChatDialog(null));
+    const key = chatParam();
+    if (!key) return;
+    const eb = $('#editChat', root);
+    if (eb) eb.addEventListener('click', () => { const c = myChats().find((x) => x.key === key); if (c && c.def) openChatDialog(c.def); });
+    refreshThread(true);
+    const form = $('#chatForm', root);
+    if (!form) return;
+    const ta = $('#chatText', root);
+    const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; };
+    ta.addEventListener('input', grow);
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); form.requestSubmit(); } });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = ta.value.trim();
+      if (!text) return;
+      const btn = form.querySelector('button'); btn.disabled = true;
+      ta.value = ''; grow();
+      if (!(await run(() => S.sendMessage(key, text)))) ta.value = text;
+      btn.disabled = false; ta.focus();
+      window.scrollTo(0, document.scrollingElement.scrollHeight);
+    });
+  }
+  function openChatDialog(def) {
+    const st = S.state, me = st.user;
+    const staff = st.staff.filter((x) => x.uid !== me.uid).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'));
+    const mem = new Set((def && def.members) || []), rls = new Set((def && def.roles) || []);
+    openModal(`
+      <div class="modal-head"><h3>${def ? 'עריכת צ\'אט' : 'צ\'אט חדש'}</h3><button class="icon-btn" data-close aria-label="סגירה">✕</button></div>
+      <form id="chatDef" class="form">
+        <label>שם הצ'אט<input id="cdName" maxlength="40" required value="${esc((def && def.name) || '')}" placeholder="למשל: צוות קופות"></label>
+        <h4>תפקידים</h4>
+        <p class="muted small">כל מי שבתפקיד הזה בסניף יראה את הצ'אט — גם עובדים שיקבלו את התפקיד בהמשך.</p>
+        <ul class="access">${st.roles.map((r) => `<li><label><input type="checkbox" name="role" value="${esc(r.id)}" ${rls.has(r.id) ? 'checked' : ''}><span>${esc(r.name)}</span></label><small class="muted">${st.staff.filter((x) => effRole(x.role) === r.id).length}</small></li>`).join('')}</ul>
+        <h4>עובדים מסוימים</h4>
+        <ul class="access">${staff.map((x) => `<li><label><input type="checkbox" name="member" value="${esc(x.uid)}" ${mem.has(x.uid) ? 'checked' : ''}><span>${esc(x.name)}</span></label><small class="muted">${esc(roleName(x.role))}</small></li>`).join('') || '<li class="muted">אין עוד עובדים בסניף.</li>'}</ul>
+        <p class="muted small">מנהל/ת החנות רואה את כל הצ'אטים של הסניף.</p>
+        <p class="err" id="cdErr" role="alert"></p>
+        <button class="btn primary wide" type="submit">${def ? 'שמירה' : 'יצירת הצ\'אט'}</button>
+        ${def ? '<button class="btn danger wide" type="button" id="cdDel">מחיקת הצ\'אט</button>' : ''}
+      </form>`, (m) => {
+      $('#chatDef', m).addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.target);
+        const body = { name: String(f.get('cdName') || $('#cdName', m).value), roles: f.getAll('role').map(String), members: f.getAll('member').map(String) };
+        try {
+          const id = await S.saveChat(def ? def.id : null, body);
+          closeModal(); toast(def ? 'הצ\'אט עודכן' : 'הצ\'אט נוצר');
+          location.hash = chatHref('store:' + id);
+        } catch (err) { $('#cdErr', m).textContent = err.message; }
+      });
+      const del = $('#cdDel', m);
+      if (del) del.addEventListener('click', () => {
+        if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'בטוח? כל ההודעות יימחקו — לחצו שוב'; return; }
+        run(() => S.deleteChat(def.id), 'הצ\'אט נמחק').then((ok) => { if (ok) { closeModal(); location.hash = '#chat'; } });
+      });
+    });
+  }
+
   // ------------------------------------------------------------------ חשבון
   function viewAccount() {
     const u = S.state.user;
@@ -751,6 +908,7 @@
     stores: { title: () => 'חנויות', view: viewStores, mount: mountStores },
     admin: { title: () => 'ניהול חנויות', view: viewAdmin, mount: mountAdmin, dev: true },
     people: { title: () => 'כל העובדים', view: viewPeople, mount: mountPeople, dev: true },
+    chat: { title: () => chatTitle(), view: viewChat, mount: mountChat },
     account: { title: () => 'החשבון שלי', view: viewAccount, mount: mountAccount },
   };
   const currentRoute = () => (location.hash.replace(/^#\/?/, '').split('?')[0]);
@@ -787,10 +945,15 @@
     let shown = route;
     if (r.inStore && !st.storeId) { r = ROUTES.stores; shown = 'stores'; }
     $('#pageTitle').textContent = r.title();
-    $('#backBtn').hidden = !route || !st.storeId;
+    $('#backBtn').hidden = !route || (!st.storeId && shown !== 'chat');
+    // צ'אט פתוח: מאזינים להודעות רק של הצ'אט שעל המסך
+    const ck = shown === 'chat' ? chatParam() : '';
+    if (ck && myChats().some((c) => c.key === ck)) S.openChat(ck); else S.closeChat();
     // לא מרנדרים מחדש תוך כדי הקלדה בשדה בדף
     const active = document.activeElement;
-    const key = 'r|' + shown + '|' + (st.storeId || '');
+    const key = 'r|' + shown + '|' + (st.storeId || '') + '|' + ck;
+    // בתוך צ'אט: אחרי הפעם הראשונה מעדכנים רק את ההודעות (כדי לא למחוק את מה שמקלידים)
+    if (ck && lastKey === key && $('#msgs')) { refreshThread(false); $('#pageTitle').textContent = r.title(); return; }
     const typing = active && view.contains(active) && (/^(TEXTAREA|SELECT)$/.test(active.tagName) || (active.tagName === 'INPUT' && !/^(checkbox|radio)$/.test(active.type))) && lastKey === key;
     if (!typing) {
       view.innerHTML = r.view();
@@ -802,7 +965,8 @@
     refreshFloorDialog();
   }
 
-  $('#backBtn').addEventListener('click', () => { location.hash = '#'; });
+  $('#backBtn').addEventListener('click', () => { location.hash = (currentRoute() === 'chat' && chatParam()) ? '#chat' : '#'; });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && currentRoute() === 'chat' && chatParam()) refreshThread(false); });
   window.addEventListener('hashchange', () => { closeModal(); if (S.state.user) lastKey = ''; render(); window.scrollTo(0, 0); });
   S.subscribe(render);
   // סידור הרצפה: כל דקה, כדי ששיבוצים של יותר מ־12 שעות ייעלמו גם בלי רענון

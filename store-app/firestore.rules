@@ -19,6 +19,32 @@ service cloud.firestore {
     function okColor(c) { return c in ['none', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'teal', 'gray']; }
     function okName(n) { return n is string && n.size() > 0 && n.size() <= 40; }
 
+    // ---- צ'אט
+    // צ'אט מסוים בסניף: צ'אט הסניף (all) — כל הצוות; צ'אט שהמנהל יצר — מי שברשימה או בתפקיד שנבחר; המנהל רואה הכל
+    function chatDoc(sid, cid) { return /databases/$(database)/documents/stores/$(sid)/chats/$(cid); }
+    function canChat(sid, cid) {
+      return canSee(sid) && (cid == 'all' || isManager(sid)
+        || (exists(chatDoc(sid, cid))
+            && (request.auth.uid in get(chatDoc(sid, cid)).data.members || myRole(sid) in get(chatDoc(sid, cid)).data.roles)));
+    }
+    // מנהל/סגן מנהל בסניף כלשהו (לפי leaders/{uid}, שנבדק מול התפקיד האמיתי בסניף) — או dev
+    function leaderDoc() { return /databases/$(database)/documents/leaders/$(request.auth.uid); }
+    function isLeader() {
+      return isDev() || (signedIn() && exists(leaderDoc())
+        && exists(staffDoc(get(leaderDoc()).data.sid))
+        && myRole(get(leaderDoc()).data.sid) in ['manager', 'deputy']);
+    }
+    function okMsg() {
+      return request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+        && request.resource.data.t is number
+        && request.resource.data.keys().hasOnly(['text', 'uid', 'name', 't', 'store']);
+    }
+    function okMeta() {
+      return request.resource.data.lastBy == request.auth.uid
+        && request.resource.data.keys().hasOnly(['lastAt', 'lastText', 'lastName', 'lastBy']);
+    }
+
     // משתמשים: כל אחד רואה את עצמו; ה־dev רואה את כולם (כדי לשבץ, לקבוע מנהלים ולמחוק)
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isDev());
@@ -28,6 +54,26 @@ service cloud.firestore {
       allow update: if signedIn() && okName(request.resource.data.name)
         && (isDev() || (request.auth.uid == uid && !('removed' in resource.data) && !('removed' in request.resource.data)));
       allow delete: if isDev();
+    }
+
+    // מי מנהל/סגן — כל אחד רושם את עצמו, ורק אם הוא באמת מנהל/סגן בסניף שהוא רושם
+    match /leaders/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isDev());
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['sid', 'updatedAt'])
+        && request.resource.data.sid is string && isDeputyUp(request.resource.data.sid);
+      allow delete: if signedIn() && (request.auth.uid == uid || isDev());
+    }
+
+    // צ'אט המנהלים וסגני המנהלים של כל הסניפים
+    match /chats/leaders {
+      allow read: if isLeader();
+      allow create, update: if isLeader() && okMeta();
+      match /messages/{mid} {
+        allow read: if isLeader();
+        allow create: if isLeader() && okMsg();
+        allow delete: if isDev() || (signedIn() && resource.data.uid == request.auth.uid);
+      }
     }
 
     match /stores/{sid} {
@@ -50,6 +96,24 @@ service cloud.firestore {
           || (signedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role);
         // הסרת עובד מסניף — רק ה־dev
         allow delete: if isDev();
+      }
+
+      // צ'אטים של הסניף: את ההגדרות (שם, מי בפנים) יוצר ועורך רק מנהל/ת החנות
+      match /chats/{cid} {
+        allow read: if canSee(sid);
+        allow create, update: if isManager(sid) && cid != 'all' && okName(request.resource.data.name)
+          && request.resource.data.members is list && request.resource.data.roles is list;
+        allow delete: if isManager(sid);
+        match /messages/{mid} {
+          allow read: if canChat(sid, cid);
+          allow create: if canChat(sid, cid) && okMsg();
+          allow delete: if isManager(sid) || (signedIn() && resource.data.uid == request.auth.uid);
+        }
+      }
+      match /chatMeta/{cid} {
+        allow read: if canSee(sid);
+        allow create, update: if canChat(sid, cid) && okMeta();
+        allow delete: if isManager(sid);
       }
 
       // סידור רצפה: כל הצוות רואה, רק אחמ"ש / סגן מנהל / מנהל משבצים

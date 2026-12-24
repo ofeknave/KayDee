@@ -58,6 +58,7 @@
   const state = {
     ready: false, mode: 'local', user: null, needsName: false, loadError: '', notice: '',
     stores: [], storeId: null, storeStaff: {}, memberOf: {}, users: [], removedUsers: [],
+    chats: [], chatMeta: {}, leaderMeta: {}, leaderReady: false, chat: null,
     config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {},
   };
   const emit = () => listeners.forEach((fn) => fn(state));
@@ -97,6 +98,7 @@
     return {
       watchDoc: (path, cb) => watch(() => cb(docOf(path), meta)),
       watchCol: (path, cb) => watch(() => cb(colOf(path), meta)),
+      watchLatest: (path, n, cb) => watch(() => cb(colOf(path).sort((a, b) => (a.t || 0) - (b.t || 0)).slice(-n), meta)),
       get: async (path) => ({ data: docOf(path), fromCache: false }),
       getCol: async (path) => ({ docs: colOf(path), fromCache: false }),
       set: async (path, data) => { docs[path] = clone(data); save(); },
@@ -110,6 +112,8 @@
     return {
       watchDoc: (path, cb, err) => fs.onSnapshot(ref(path), (s) => cb(s.exists() ? s.data() : null, s.metadata), err || console.error),
       watchCol: (path, cb, err) => fs.onSnapshot(fs.collection(db, path), (qs) => cb(rows(qs), qs.metadata), err || console.error),
+      watchLatest: (path, n, cb, err) => fs.onSnapshot(fs.query(fs.collection(db, path), fs.orderBy('t', 'desc'), fs.limit(n)),
+        (qs) => cb(rows(qs).reverse(), qs.metadata), err || console.error),
       get: async (path) => { const s = await fs.getDoc(ref(path)); return { data: s.exists() ? s.data() : null, fromCache: s.metadata.fromCache }; },
       getCol: async (path) => { const qs = await fs.getDocs(fs.collection(db, path)); return { docs: rows(qs), fromCache: qs.metadata.fromCache }; },
       set: (path, data) => fs.setDoc(ref(path), data),
@@ -123,6 +127,11 @@
     return {
       watchDoc: (path, cb, err) => db.doc(path).onSnapshot((s) => cb(s.exists ? plain(s.data()) : null, s.metadata), err || console.error),
       watchCol: (path, cb, err) => db.collection(path).onSnapshot((qs) => cb(rows(qs), qs.metadata), err || console.error),
+      watchLatest: (path, n, cb, err) => {
+        const c = db.collection(path);
+        const q = typeof c.orderBy === 'function' ? c.orderBy('t', 'desc').limit(n) : c;
+        return q.onSnapshot((qs) => cb(rows(qs).sort((a, b) => (a.t || 0) - (b.t || 0)).slice(-n), qs.metadata), err || console.error);
+      },
       get: async (path) => { const s = await db.doc(path).get(); return { data: s.exists ? plain(s.data()) : null, fromCache: !!(s.metadata && s.metadata.fromCache) }; },
       getCol: async (path) => { const qs = await db.collection(path).get(); return { docs: rows(qs), fromCache: !!(qs.metadata && qs.metadata.fromCache) }; },
       set: (path, data) => db.doc(path).set(data),
@@ -160,7 +169,8 @@
       Object.keys(memberSubs).forEach((k) => { try { memberSubs[k](); } catch (e) { /* ignore */ } delete memberSubs[k]; delete memberLoaded[k]; });
       clearTimeout(loadTimer);
       profile = null; profileLoaded = storesLoaded = false; profileTried = false;
-      Object.assign(state, { ready: false, user: null, needsName: false, loadError: '', stores: [], storeId: null, storeStaff: {}, memberOf: {}, users: [], removedUsers: [], config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {} });
+      Object.assign(state, { ready: false, user: null, needsName: false, loadError: '', stores: [], storeId: null, storeStaff: {}, memberOf: {}, users: [], removedUsers: [], chats: [], chatMeta: {}, leaderMeta: {}, leaderReady: false, chat: null, config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {} });
+      closeChat(); stopLeader(); leaderDocSid = null;
     }
     const membersReady = () => state.stores.every((s) => memberLoaded[s.id]);
     const canOpen = (sid) => me && (me.isDev || me.canWrite === false || !!state.memberOf[sid]);
@@ -204,6 +214,7 @@
     // (את חשבון ההתחברות עצמו אפשר למחוק רק ב־Firebase Console → Authentication.)
     async function removeUser(uid) {
       if (uid === me.uid) throw new Error('אי אפשר למחוק את עצמך');
+      await A.del('leaders/' + uid).catch(() => {});
       for (const s of state.stores) {
         if (!(state.storeStaff[s.id] || []).some((x) => x.id === uid)) continue;
         await A.del(sp(s.id, 'staff/' + uid));
@@ -216,7 +227,7 @@
       const u = state.removedUsers.find((x) => x.uid === uid) || {};
       await A.set('users/' + uid, { name: u.name || 'משתמש', email: u.email || '', createdAt: u.createdAt || Date.now() });
     }
-    const publish = () => { compute(); emit(); };
+    const publish = () => { compute(); syncLeader(); emit(); };
 
     function autoSelect() {
       if (!storesLoaded || !membersReady()) return;
@@ -254,15 +265,69 @@
       });
     }
 
+    // ---------------- צ'אט
+    // צ'אט הסניף: stores/{sid}/chats/all/messages — כל צוות הסניף.
+    // צ'אטים שהמנהל יוצר: stores/{sid}/chats/{cid} = { name, members: [uid], roles: [roleId] }.
+    // צ'אט המנהלים: chats/leaders/messages — מנהלים וסגני מנהל מכל הסניפים, ו־dev.
+    // הודעה אחרונה (לסימון הודעות שלא נקראו): stores/{sid}/chatMeta/{cid}, chats/leaders
+    const LEADER_ROLES = ['manager', 'deputy'];
+    const CHAT_HISTORY = 200;
+    let chatSub = null, leaderSub = null, leaderDocSid = null, leaderWriting = false, leaderRetry = 0;
+    function closeChat() { if (chatSub) { try { chatSub(); } catch (e) { /* ignore */ } } chatSub = null; state.chat = null; }
+    function stopLeader() { if (leaderSub) { try { leaderSub(); } catch (e) { /* ignore */ } } leaderSub = null; state.leaderReady = false; state.leaderMeta = {}; }
+    const chatPaths = (key) => {
+      if (key === 'leaders') return { msgs: 'chats/leaders/messages', meta: 'chats/leaders' };
+      const sid = state.storeId, cid = key.replace(/^store:/, '');
+      return { msgs: sp(sid, 'chats/' + cid + '/messages'), meta: sp(sid, 'chatMeta/' + cid) };
+    };
+    function openChat(key) {
+      if (state.chat && state.chat.key === key && state.chat.sid === state.storeId) return;
+      closeChat();
+      if (!key || (key !== 'leaders' && !state.storeId)) return;
+      state.chat = { key, sid: state.storeId, msgs: [], loaded: false };
+      const mine = state.chat;
+      chatSub = A.watchLatest(chatPaths(key).msgs, CHAT_HISTORY, (list) => {
+        if (state.chat !== mine) return;
+        mine.msgs = list; mine.loaded = true; mine.error = ''; emit();
+      }, (e) => { console.error(e); if (state.chat === mine) { mine.loaded = true; mine.error = 'אין לך גישה לצ\'אט הזה'; emit(); } });
+    }
+    // מנהל/סגן בסניף כלשהו? רושמים את זה ב־leaders/{uid}, כדי שהשרת יוכל לבדוק גישה לצ'אט המנהלים
+    function syncLeader() {
+      if (!me || !state.user || state.user.viewer) { if (leaderSub) stopLeader(); return; }
+      const sids = Object.keys(state.memberOf).filter((k) => LEADER_ROLES.includes(state.memberOf[k].role));
+      const ok = me.isDev || (sids.length && sids.includes(leaderDocSid));
+      if (!me.isDev && sids.length && !sids.includes(leaderDocSid) && !leaderWriting) {
+        leaderWriting = true;
+        A.set('leaders/' + me.uid, { sid: sids[0], updatedAt: Date.now() })
+          .then(() => { leaderDocSid = sids[0]; })
+          .catch((e) => console.error(e))
+          .finally(() => { leaderWriting = false; publish(); });
+      }
+      if (ok && !leaderSub) {
+        state.leaderReady = true;
+        leaderSub = A.watchDoc('chats/leaders', (d) => { state.leaderMeta = d || {}; emit(); }, (e) => {
+          // השרת עוד לא אישר — מנסים שוב בעוד רגע
+          console.warn(e); stopLeader(); leaderRetry = Math.min(leaderRetry + 1, 6);
+          setTimeout(() => { if (me) publish(); }, 1500 * leaderRetry);
+        });
+      } else if (!ok && leaderSub) {
+        stopLeader();
+        if (state.chat && state.chat.key === 'leaders') closeChat();
+      }
+    }
+
     function selectStore(sid) {
       off(storeSubs);
-      Object.assign(state, { storeId: sid || null, config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {} });
+      if (state.chat && state.chat.key !== 'leaders') closeChat();
+      Object.assign(state, { storeId: sid || null, config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {}, chats: [], chatMeta: {} });
       if (me) { if (sid) LS.setItem(selKey(), sid); else LS.removeItem(selKey()); }
       if (sid) {
         storeSubs.push(A.watchDoc(sp(sid), (d) => { state.config = d || {}; state.roles = mergeRoles(state.config.roles); publish(); }));
         storeSubs.push(A.watchCol(sp(sid, 'staff'), (list) => { state.staff = list.map((x) => Object.assign({ uid: x.id }, x)); publish(); }));
         storeSubs.push(A.watchCol(sp(sid, 'rooms'), (list) => { state.rooms = list.sort((a, b) => a.n - b.n); emit(); }));
         storeSubs.push(A.watchCol(sp(sid, 'floor'), (list) => { state.floor = {}; list.forEach((x) => { state.floor[x.id] = x; }); emit(); }));
+        storeSubs.push(A.watchCol(sp(sid, 'chats'), (list) => { state.chats = list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); emit(); }, (e) => console.error(e)));
+        storeSubs.push(A.watchCol(sp(sid, 'chatMeta'), (list) => { state.chatMeta = {}; list.forEach((x) => { state.chatMeta[x.id] = x; }); emit(); }, (e) => console.error(e)));
       }
       publish();
     }
@@ -311,6 +376,10 @@
           syncMembers(); autoSelect(); publish();
           if (me.isDev && !list.length && !(meta && meta.fromCache)) migrateLegacy().catch((e) => console.error(e));
         }, (e) => { if (!denied(e)) { storesLoaded = true; publish(); } }));
+        if (!me.isDev && me.canWrite !== false) base.push(A.watchDoc('leaders/' + me.uid, (d, meta) => {
+          if (meta && meta.hasPendingWrites) return; // מחכים שהשרת ישמור, אחרת הוא עוד לא יאשר את צ'אט המנהלים
+          leaderDocSid = d && d.sid; publish();
+        }, () => {}));
         if (me.isDev) base.push(A.watchCol('users', (list) => {
           const all = list.map((u) => Object.assign({ uid: u.id }, u));
           state.users = all.filter((u) => !u.removed);
@@ -325,6 +394,37 @@
         name = name.trim();
         await A.update('users/' + me.uid, { name });
         for (const sid of Object.keys(state.memberOf)) await A.update(sp(sid, 'staff/' + me.uid), { name });
+      }),
+      // ---- צ'אט
+      openChat, closeChat,
+      sendMessage: wrap(async (key, text) => {
+        text = String(text || '').trim().slice(0, 1000);
+        if (!text) return;
+        const p = chatPaths(key);
+        const t = Date.now();
+        const name = (state.user && state.user.name) || '';
+        const msg = { text, uid: me.uid, name, t };
+        if (key === 'leaders') msg.store = state.storeId ? ((state.stores.find((x) => x.id === state.storeId) || {}).name || '') : (me.isDev ? 'dev' : '');
+        await A.set(p.msgs + '/' + t.toString(36) + rid(6), msg);
+        await A.set(p.meta, { lastAt: t, lastText: text.slice(0, 80), lastName: name, lastBy: me.uid }).catch((e) => console.error(e));
+      }),
+      saveChat: wrap(async (cid, def) => {
+        const sid = need();
+        const name = String(def.name || '').trim().slice(0, 40);
+        if (!name) throw new Error('צריך לתת שם לצ\'אט');
+        if (!(def.members || []).length && !(def.roles || []).length) throw new Error('בחרו לפחות עובד/ת אחד/ת או תפקיד');
+        const old = cid && state.chats.find((c) => c.id === cid);
+        const id = cid || 'c' + rid(10);
+        await A.set(sp(sid, 'chats/' + id), { name, members: def.members || [], roles: def.roles || [], createdBy: old ? old.createdBy : me.uid, createdAt: old ? old.createdAt : Date.now(), updatedAt: Date.now() });
+        return id;
+      }),
+      deleteChat: wrap(async (cid) => {
+        const sid = need();
+        if (state.chat && state.chat.key === 'store:' + cid) closeChat();
+        const m = await A.getCol(sp(sid, 'chats/' + cid + '/messages')).catch(() => ({ docs: [] }));
+        for (const d of m.docs) await A.del(sp(sid, 'chats/' + cid + '/messages/' + d.id));
+        await A.del(sp(sid, 'chatMeta/' + cid)).catch(() => {});
+        await A.del(sp(sid, 'chats/' + cid));
       }),
       // ---- dev
       removeUser: wrap(removeUser),
@@ -350,8 +450,13 @@
       renameStore: wrap((sid, name) => A.update(sp(sid), { name: name.trim(), updatedAt: Date.now() })),
       deleteStore: wrap(async (sid) => {
         if (state.storeId === sid) selectStore(null);
-        for (const coll of ['rooms', 'floor', 'staff']) {
-          const c = await A.getCol(sp(sid, coll));
+        const chats = await A.getCol(sp(sid, 'chats')).catch(() => ({ docs: [] }));
+        for (const cid of ['all'].concat(chats.docs.map((d) => d.id))) {
+          const m = await A.getCol(sp(sid, 'chats/' + cid + '/messages')).catch(() => ({ docs: [] }));
+          for (const d of m.docs) await A.del(sp(sid, 'chats/' + cid + '/messages/' + d.id)).catch(() => {});
+        }
+        for (const coll of ['chats', 'chatMeta', 'rooms', 'floor', 'staff']) {
+          const c = await A.getCol(sp(sid, coll)).catch(() => ({ docs: [] }));
           for (const d of c.docs) await A.del(sp(sid, coll + '/' + d.id));
         }
         await A.del(sp(sid));
@@ -528,7 +633,10 @@
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     register: (...a) => auth.register(...a), login: (...a) => auth.login(...a), logout: (...a) => auth.logout(...a),
     selectStore: (sid) => core.selectStore(sid),
-    saveProfile: C('saveProfile'), updateName: C('updateName'), setAccess: C('setAccess'), removeUser: C('removeUser'), restoreUser: C('restoreUser'),
+    saveProfile: C('saveProfile'), updateName: C('updateName'), setAccess: C('setAccess'),
+    openChat: (k) => core && core.openChat(k), closeChat: () => core && core.closeChat(),
+    sendMessage: C('sendMessage'), saveChat: C('saveChat'), deleteChat: C('deleteChat'),
+    removeUser: C('removeUser'), restoreUser: C('restoreUser'),
     createStore: C('createStore'), renameStore: C('renameStore'), deleteStore: C('deleteStore'), setStoreRole: C('setStoreRole'),
     setRole: C('setRole'), removeStaff: C('removeStaff'), saveRoles: C('saveRoles'),
     setRoomCount: C('setRoomCount'), updateRoom: C('updateRoom'), setFloor: C('setFloor'),
