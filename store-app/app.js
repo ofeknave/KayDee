@@ -632,6 +632,7 @@
 
   // ------------------------------------------------------------------ כל העובדים (dev): מי רשום, ולאיזה סניפים יש לו גישה
   let peopleFilter = '';
+  const openPeople = new Set(); // לאיזה עובדים הרשימה הנפתחת פתוחה (נשאר פתוח גם כשהנתונים מתעדכנים)
   function viewPeople() {
     const st = S.state;
     const me = st.user;
@@ -642,7 +643,7 @@
       .sort((a, b) => (access(a.uid).length ? 1 : 0) - (access(b.uid).length ? 1 : 0) || (a.name || '').localeCompare(b.name || '', 'he'));
     const waiting = st.users.filter((u) => u.uid !== me.uid && !access(u.uid).length).length;
     return `
-      <p class="muted">כל מי שנרשם לאתר. סמנו לכל עובד/ת לאיזה סניפים יש גישה ובאיזה תפקיד. מי שלא משובץ לאף סניף — לא יכול לעשות כלום באתר.</p>
+      <p class="muted">כל מי שנרשם לאתר. פותחים את הרשימה של כל עובד/ת ומסמנים איפה הוא/היא עובד/ת ובאיזה תפקיד. מי שלא משובץ לאף סניף — לא יכול לעשות כלום באתר.</p>
       <div class="stats"><span class="stat free"><b>${st.users.filter((u) => u.uid !== me.uid).length}</b> רשומים</span><span class="stat busy"><b>${waiting}</b> ממתינים לשיבוץ</span></div>
       <input id="peopleQ" class="search" type="search" placeholder="חיפוש לפי שם או מייל" value="${esc(peopleFilter)}" aria-label="חיפוש עובד">
       ${!st.stores.length ? '<p class="note">קודם צריך להוסיף סניף ב<a href="#admin">ניהול חנויות</a>.</p>' : ''}
@@ -652,17 +653,28 @@
           <div class="who"><span class="avatar">${esc((u.name || '?').trim().charAt(0))}</span>
             <div class="grow"><b>${esc(u.name || 'ללא שם')}</b><small dir="ltr">${esc(u.email || '')}</small></div>
             ${acc.length ? `<span class="badge">${acc.length === 1 ? 'סניף אחד' : acc.length + ' סניפים'}</span>` : '<span class="badge warn">ממתין לשיבוץ</span>'}</div>
-          <ul class="access">
-            ${st.stores.map((s) => {
-              const m = (st.storeStaff[s.id] || []).find((x) => x.id === u.uid);
-              return `<li><label><input type="checkbox" data-acc="${esc(s.id)}|${esc(u.uid)}" ${m ? 'checked' : ''}><span>${esc(s.name)}</span></label>
-                ${m ? `<select data-accrole="${esc(s.id)}|${esc(u.uid)}" aria-label="תפקיד של ${esc(u.name)} ב${esc(s.name)}">${rolesOf(s).map((r) => `<option value="${esc(r.id)}" ${(rolesOf(s).some((x) => x.id === m.role) ? m.role : S.DEFAULT_ROLE) === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>` : ''}</li>`;
-            }).join('')}
-          </ul>
+          <div class="dd ${openPeople.has(u.uid) ? 'open' : ''}">
+            <button class="dd-btn" data-dd="${esc(u.uid)}" aria-expanded="${openPeople.has(u.uid)}" aria-controls="dd-${esc(u.uid)}">
+              <span class="grow">${acc.length ? esc(acc.map((s) => s.name).join(', ')) : 'בחרו סניפים…'}</span><span class="dd-arrow">▾</span>
+            </button>
+            ${openPeople.has(u.uid) ? `<ul class="access dd-list" id="dd-${esc(u.uid)}">
+              ${st.stores.map((s) => {
+                const m = (st.storeStaff[s.id] || []).find((x) => x.id === u.uid);
+                return `<li><label><input type="checkbox" data-acc="${esc(s.id)}|${esc(u.uid)}" ${m ? 'checked' : ''}><span>${esc(s.name)}</span></label>
+                  ${m ? `<select data-accrole="${esc(s.id)}|${esc(u.uid)}" aria-label="תפקיד של ${esc(u.name)} ב${esc(s.name)}">${rolesOf(s).map((r) => `<option value="${esc(r.id)}" ${(rolesOf(s).some((x) => x.id === m.role) ? m.role : S.DEFAULT_ROLE) === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>` : ''}</li>`;
+              }).join('') || '<li class="muted">אין עדיין סניפים.</li>'}
+            </ul>` : ''}
+          </div>
         </section>`;
       }).join('') : `<p class="empty">${q ? 'לא נמצאו עובדים.' : 'עוד אף אחד לא נרשם לאתר.'}</p>`}`;
   }
   function mountPeople(root) {
+    root.querySelectorAll('[data-dd]').forEach((b) => b.addEventListener('click', () => {
+      const uid = b.dataset.dd;
+      if (openPeople.has(uid)) openPeople.delete(uid); else openPeople.add(uid);
+      lastKey = ''; render();
+      const nb = document.querySelector(`[data-dd="${CSS.escape(uid)}"]`); if (nb) nb.focus();
+    }));
     const qi = $('#peopleQ', root);
     qi.addEventListener('input', () => { peopleFilter = qi.value; const pos = qi.selectionStart; lastKey = ''; render(); const n = $('#peopleQ'); n.focus(); n.setSelectionRange(pos, pos); });
     root.querySelectorAll('[data-acc]').forEach((cb) => cb.addEventListener('change', async () => {
