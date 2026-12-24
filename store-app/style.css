@@ -279,3 +279,15 @@ button.pos:hover { border-color: var(--accent); }
 .chip-x { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0 0 0 2px; margin-inline-start: 6px; opacity: .7; }
 .chip-x:hover { opacity: 1; }
 .center { text-align: center; }
+
+/* ---------- כל העובדים (dev) ---------- */
+.search { width: 100%; margin: 12px 0 14px; }
+.person.pending { border-color: var(--cta); }
+.person .who { margin-bottom: 10px; }
+.badge.warn { background: rgba(255, 90, 54, .15); color: var(--cta); }
+.access { list-style: none; padding: 0; margin: 0; }
+.access li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); min-height: 44px; }
+.access label { flex: 1; display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+.access input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
+.access select { background: var(--card-2); max-width: 45%; }
+.waiting { text-align: center; }

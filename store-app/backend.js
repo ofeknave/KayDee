@@ -133,7 +133,18 @@
 
   // ------------------------------------------------------------------ הלוגיקה המשותפת
   function Core(A) {
-    let me = null;           // { uid, email, isDev, canWrite }
+    let me = null;           // { uid, email, isDev, canWrite, fallbackName }
+    let profileTried = false;
+    // אין הרשאה לקרוא — כמעט תמיד כי הכללים ב־Firebase לא עודכנו. מראים הודעה ברורה במקום לחזור בשקט למסך הכניסה.
+    const denied = (e) => {
+      console.error(e);
+      if (e && e.code === 'permission-denied') {
+        state.loadError = 'השרת לא מאשר לקרוא את הנתונים. כנראה שהכללים ב־Firebase לא עודכנו: Firestore Database → Rules → מדביקים את הכללים החדשים → Publish.';
+        state.ready = true; emit();
+        return true;
+      }
+      return false;
+    };
     let profile = null, profileLoaded = false, storesLoaded = false, migrated = false;
     const base = [];         // מנויים שחיים כל זמן החיבור
     const storeSubs = [];    // מנויים של החנות הנבחרת
@@ -148,7 +159,7 @@
       off(base); off(storeSubs);
       Object.keys(memberSubs).forEach((k) => { try { memberSubs[k](); } catch (e) { /* ignore */ } delete memberSubs[k]; delete memberLoaded[k]; });
       clearTimeout(loadTimer);
-      profile = null; profileLoaded = storesLoaded = false;
+      profile = null; profileLoaded = storesLoaded = false; profileTried = false;
       Object.assign(state, { ready: false, user: null, needsName: false, loadError: '', stores: [], storeId: null, storeStaff: {}, memberOf: {}, users: [], config: {}, staff: [], roles: BUILTIN_ROLES.slice(), rooms: [], floor: {} });
     }
     const membersReady = () => state.stores.every((s) => memberLoaded[s.id]);
@@ -162,6 +173,14 @@
       if (!profile && me.canWrite === false) {
         state.user = { uid: me.uid, name: 'צופה', email: '', role: '__viewer', viewer: true, isDev: false };
         state.needsName = false;
+      } else if (!profile && me.fallbackName) {
+        // באתר עצמו (Firebase/מקומי): אם חסר פרופיל — יוצרים אותו לבד, במקום לחזור למסך הכניסה
+        if (!profileTried) {
+          profileTried = true;
+          A.set('users/' + me.uid, { name: me.fallbackName, email: me.email || '', createdAt: Date.now() })
+            .catch((e) => { if (!denied(e)) { state.loadError = 'לא הצלחנו לשמור את המשתמש. רעננו ונסו שוב.'; state.ready = true; emit(); } });
+        }
+        return;
       } else if (!profile) {
         state.user = null; state.needsName = true;
       } else {
@@ -263,13 +282,13 @@
         reset();
         me = info;
         loadTimer = setTimeout(() => { if (me && !state.ready) { state.loadError = 'הנתונים עוד לא נטענו — בדקו את החיבור לאינטרנט.'; state.ready = true; emit(); } }, 12000);
-        base.push(A.watchDoc('users/' + me.uid, (d) => { profile = d; profileLoaded = true; publish(); }, () => { profileLoaded = true; publish(); }));
+        base.push(A.watchDoc('users/' + me.uid, (d) => { profile = d; profileLoaded = true; publish(); }, (e) => { if (!denied(e)) { profileLoaded = true; publish(); } }));
         base.push(A.watchCol('stores', (list, meta) => {
           state.stores = list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
           storesLoaded = true;
           syncMembers(); autoSelect(); publish();
           if (me.isDev && !list.length && !(meta && meta.fromCache)) migrateLegacy().catch((e) => console.error(e));
-        }, (e) => { console.error(e); storesLoaded = true; publish(); }));
+        }, (e) => { if (!denied(e)) { storesLoaded = true; publish(); } }));
         if (me.isDev) base.push(A.watchCol('users', (list) => { state.users = list.map((u) => Object.assign({ uid: u.id }, u)); emit(); }));
       },
       signedOut() { reset(); me = null; state.ready = true; emit(); },
@@ -280,17 +299,19 @@
         await A.update('users/' + me.uid, { name });
         for (const sid of Object.keys(state.memberOf)) await A.update(sp(sid, 'staff/' + me.uid), { name });
       }),
-      joinStore: wrap(async (sid) => {
-        await A.set(sp(sid, 'staff/' + me.uid), { name: state.user.name, email: state.user.email || '', role: DEFAULT_ROLE, createdAt: Date.now() });
-        state.memberOf[sid] = { role: DEFAULT_ROLE };
-        selectStore(sid);
-      }),
-      leaveStore: wrap(async (sid) => {
-        await A.del(sp(sid, 'staff/' + me.uid));
-        await A.del(sp(sid, 'floor/' + me.uid)).catch(() => {});
-        if (state.storeId === sid) selectStore(null);
-      }),
       // ---- dev
+      // גישה לסניף: רק ה־dev נותן ולוקח. מי שלא שובץ לאף סניף לא יכול לעשות כלום.
+      setAccess: wrap(async (sid, uid, on) => {
+        const cur = (state.storeStaff[sid] || []).find((x) => x.id === uid);
+        if (on) {
+          if (cur) return;
+          const u = state.users.find((x) => x.uid === uid) || {};
+          await A.set(sp(sid, 'staff/' + uid), { name: u.name || '', email: u.email || '', role: DEFAULT_ROLE, createdAt: Date.now() });
+        } else {
+          await A.del(sp(sid, 'staff/' + uid));
+          await A.del(sp(sid, 'floor/' + uid)).catch(() => {});
+        }
+      }),
       createStore: wrap(async (name) => {
         const sid = 's' + rid(10);
         await A.set(sp(sid), { name: name.trim(), roomCount: DEFAULT_ROOMS, roles: [], createdAt: Date.now(), createdBy: me.uid });
@@ -359,7 +380,7 @@
       let h = 5381; for (const c of s) h = ((h << 5) + h + c.charCodeAt(0)) | 0; return 'x' + h;
     }
     const norm = (e) => String(e || '').trim().toLowerCase();
-    const start = (u) => { state.notice = ''; core.signedIn({ uid: u.uid, email: u.email, isDev: DEV_EMAILS.includes(u.email), canWrite: true }); };
+    const start = (u) => { state.notice = ''; core.signedIn({ uid: u.uid, email: u.email, isDev: DEV_EMAILS.includes(u.email), canWrite: true, fallbackName: u.email.split('@')[0] }); };
     const expire = () => { const uid = LS.getItem(SESSION); LS.removeItem(SESSION); Session.clear(uid); state.notice = EXPIRED_MSG; core.signedOut(); };
     return {
       mode: 'local',
@@ -422,7 +443,7 @@
             if (!p.data && !p.fromCache) await A.set('users/' + u.uid, { name: pendingName || u.displayName || email.split('@')[0], email, createdAt: Date.now() });
           } catch (e) { console.error(e); }
           pendingName = '';
-          core.signedIn({ uid: u.uid, email, isDev: DEV_EMAILS.includes(email), canWrite: true });
+          core.signedIn({ uid: u.uid, email, isDev: DEV_EMAILS.includes(email), canWrite: true, fallbackName: u.displayName || email.split('@')[0] || 'עובד/ת' });
         });
       },
       register: wrap(async (name, email, pass) => {
@@ -478,7 +499,7 @@
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     register: (...a) => auth.register(...a), login: (...a) => auth.login(...a), logout: (...a) => auth.logout(...a),
     selectStore: (sid) => core.selectStore(sid),
-    saveProfile: C('saveProfile'), updateName: C('updateName'), joinStore: C('joinStore'), leaveStore: C('leaveStore'),
+    saveProfile: C('saveProfile'), updateName: C('updateName'), setAccess: C('setAccess'),
     createStore: C('createStore'), renameStore: C('renameStore'), deleteStore: C('deleteStore'), setStoreRole: C('setStoreRole'),
     setRole: C('setRole'), removeStaff: C('removeStaff'), saveRoles: C('saveRoles'),
     setRoomCount: C('setRoomCount'), updateRoom: C('updateRoom'), setFloor: C('setFloor'),

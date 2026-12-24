@@ -27,7 +27,7 @@ service cloud.firestore {
     }
 
     match /stores/{sid} {
-      // כל משתמש מחובר רואה את רשימת החנויות (כדי לבחור ולהצטרף)
+      // כל משתמש מחובר רואה את רשימת החנויות (שמות בלבד; את התוכן רואים רק מי ששובץ)
       allow read: if signedIn();
       // רק dev מוסיף ומוחק חנויות
       allow create, delete: if isDev();
@@ -39,21 +39,19 @@ service cloud.firestore {
       // צוות החנות ותפקידים
       match /staff/{uid} {
         allow read: if canSee(sid) || (signedIn() && request.auth.uid == uid);
-        // הצטרפות: כל אחד יכול להצטרף לחנות קיימת, תמיד כ"מוכרן". מנהל/dev יכולים להוסיף עובדים.
-        allow create: if isManager(sid)
-          || (signedIn() && request.auth.uid == uid && request.resource.data.role == 'seller'
-              && exists(/databases/$(database)/documents/stores/$(sid)));
+        // גישה לסניף: רק ה־dev משבץ עובדים לסניפים (מי שלא שובץ — לא יכול לעשות כלום)
+        allow create: if isDev();
         // כל אחד/ת יכול/ה לשנות את השם שלו/ה, אבל לא את התפקיד. רק מנהל/ת חנות (או dev) קובע/ת תפקידים.
         allow update: if isManager(sid)
           || (signedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role);
-        // מנהל מסיר עובדים; עובד יכול לעזוב
-        allow delete: if isManager(sid) || (signedIn() && request.auth.uid == uid);
+        // הסרת עובד מסניף — רק ה־dev
+        allow delete: if isDev();
       }
 
       // סידור רצפה: כל הצוות רואה, רק אחמ"ש / סגן מנהל / מנהל משבצים
       match /floor/{uid} {
         allow read: if canSee(sid);
-        allow write: if isShiftLead(sid) || (signedIn() && request.auth.uid == uid && request.method == 'delete');
+        allow write: if isShiftLead(sid);
       }
 
       // תאי מדידה
