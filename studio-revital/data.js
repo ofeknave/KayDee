@@ -1,0 +1,105 @@
+/* שכבת הנתונים. אותה לוגיקה בשני מצבים: מקומי (הדגמה, localStorage) ו־Firebase.
+   classes/{id}        שיעור במערכת. taken = מספר התלמידים שאושרו (כדי להציג מקומות פנויים בלי לחשוף פרטים)
+   posts/{id}          הודעה לציבור
+   settings/studio     פרטי הסטודיו
+   registrations/{id}  בקשת הרשמה; אחרי אישור — תלמיד/ה בשיעור (רק הניהול רואה)
+   attendance/{classId_date}  מי נכח */
+(function () {
+  'use strict';
+  const PUBLIC = ['classes', 'posts', 'settings'], PRIVATE = ['registrations', 'attendance'];
+  const state = { demo: !window.FIREBASE_CONFIG, ready: false, admin: false, signedIn: false, error: '', classes: [], posts: [], settings: [], registrations: [], attendance: [] };
+  const subs = new Set();
+  const emit = () => subs.forEach((f) => f(state));
+  const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('');
+
+  const c = (day, time, minutes, name, style, ageMin, ageMax, level, capacity) => ({ day, time, minutes, name, style, ageMin, ageMax, level, capacity, teacher: '', taken: 0 });
+  const SAMPLE = [
+    c(0, '16:00', 45, 'צעדים ראשונים', 'בלט קלאסי', 4, 6, 'מתחילים', 12), c(0, '17:00', 60, 'בלט א׳', 'בלט קלאסי', 7, 10, 'מתחילים', 15), c(0, '20:00', 75, 'מודרני לבוגרים', 'מחול מודרני', 18, 99, 'כל הרמות', 18),
+    c(1, '16:30', 60, 'היפ הופ ילדים', 'היפ הופ', 7, 10, 'כל הרמות', 18), c(1, '17:45', 60, 'היפ הופ נוער', 'היפ הופ', 11, 15, 'ממשיכים', 18),
+    c(2, '16:00', 60, 'ג׳אז ילדים', 'ג׳אז', 7, 11, 'מתחילים', 16), c(2, '17:15', 75, 'ג׳אז נוער', 'ג׳אז', 12, 17, 'ממשיכים', 16), c(2, '20:00', 60, 'בלט לבוגרים', 'בלט קלאסי', 18, 99, 'מתחילים', 14),
+    c(3, '16:30', 75, 'בלט ב׳', 'בלט קלאסי', 11, 15, 'ממשיכים', 15), c(3, '18:00', 75, 'מודרני נוער', 'מחול מודרני', 12, 17, 'ממשיכים', 16),
+    c(4, '16:00', 45, 'צעדים ראשונים', 'בלט קלאסי', 4, 6, 'מתחילים', 12), c(4, '17:00', 60, 'היפ הופ ילדים', 'היפ הופ', 7, 10, 'כל הרמות', 18),
+    c(5, '09:30', 60, 'ג׳אז בוקר', 'ג׳אז', 18, 99, 'כל הרמות', 16),
+  ];
+  const sampleOps = () => SAMPLE.map((x, i) => ['set', 'classes/s' + i, x]);
+  const setCol = (col, rows) => { state[col] = rows; };
+
+  // ops: [['set'|'del', path, data], ...] — הכל או כלום
+  let write, start, login, logout;
+
+  if (state.demo) {
+    const KEY = 'studio-revital:v1';
+    let docs = null, mem = null;
+    const load = () => { try { docs = JSON.parse(localStorage.getItem(KEY)); } catch (e) { docs = mem; } };
+    const refresh = () => {
+      PUBLIC.concat(PRIVATE).forEach((col) => setCol(col, Object.keys(docs).filter((k) => k.startsWith(col + '/')).map((k) => Object.assign({}, docs[k], { id: k.slice(col.length + 1) }))));
+      emit();
+    };
+    write = async (ops) => {
+      ops.forEach(([op, path, data]) => { if (op === 'del') delete docs[path]; else docs[path] = JSON.parse(JSON.stringify(data)); });
+      mem = docs;
+      try { localStorage.setItem(KEY, JSON.stringify(docs)); } catch (e) { /* הדפדפן חוסם שמירה: נשאר בזיכרון עד רענון */ }
+      refresh();
+    };
+    start = async () => {
+      load(); state.ready = true;
+      addEventListener('storage', (e) => { if (e.key === KEY) { load(); docs = docs || {}; refresh(); } });
+      if (docs) refresh(); else { docs = {}; await write(sampleOps()); }
+    };
+    login = async () => { state.admin = state.signedIn = true; emit(); };
+    logout = async () => { state.admin = state.signedIn = false; emit(); };
+  } else {
+    let fs, au, db, auth, off = [];
+    const V = 'https://www.gstatic.com/firebasejs/10.12.2/';
+    const fail = (e) => { console.error(e); state.error = 'לא הצלחנו לטעון את הנתונים. בדקו את החיבור ורעננו.'; state.ready = true; emit(); };
+    const watch = (col, err) => fs.onSnapshot(fs.collection(db, col), (q) => { setCol(col, q.docs.map((d) => Object.assign({}, d.data(), { id: d.id }))); if (col === 'classes') state.ready = true; emit(); }, err);
+    start = async () => {
+      try {
+        const [app, a, f] = await Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-auth.js'), import(V + 'firebase-firestore.js')]);
+        au = a; fs = f;
+        const inst = app.initializeApp(window.FIREBASE_CONFIG);
+        db = fs.getFirestore(inst); auth = au.getAuth(inst);
+        PUBLIC.forEach((col) => watch(col, fail));
+        au.onAuthStateChanged(auth, async (u) => {
+          off.forEach((x) => x()); off = [];
+          PRIVATE.forEach((col) => setCol(col, []));
+          state.signedIn = !!u; state.admin = false;
+          if (u) {
+            const ok = await fs.getDoc(fs.doc(db, 'admins/' + u.uid)).then((d) => d.exists(), () => false);
+            if (auth.currentUser !== u) return;
+            state.admin = ok;
+            if (ok) off = PRIVATE.map((col) => watch(col, console.error));
+          }
+          emit();
+        });
+      } catch (e) { fail(e); }
+    };
+    write = async (ops) => {
+      const b = fs.writeBatch(db);
+      ops.forEach(([op, path, data]) => (op === 'del' ? b.delete(fs.doc(db, path)) : b.set(fs.doc(db, path), data)));
+      await b.commit();
+    };
+    login = (email, pass) => au.signInWithEmailAndPassword(auth, email, pass);
+    logout = () => au.signOut(auth);
+  }
+
+  const body = (row) => { const x = Object.assign({}, row); delete x.id; return x; };
+  // עדכון taken בשיעורים שהושפעו, לפי רשימת ההרשמות אחרי השינוי
+  const recount = (regs, ids) => [...new Set(ids)].map((id) => state.classes.find((k) => k.id === id)).filter(Boolean)
+    .map((k) => ['set', 'classes/' + k.id, Object.assign(body(k), { taken: regs.filter((r) => r.classId === k.id && r.status === 'approved').length })]);
+
+  window.Studio = {
+    state, start, body,
+    login: (...a) => login(...a), logout: () => logout(),
+    subscribe: (f) => subs.add(f),
+    register: (r) => write([['set', 'registrations/' + rid(), Object.assign({}, r, { status: 'pending', createdAt: Date.now() })]]),
+    approve: (reg) => {
+      const next = Object.assign({}, reg, { status: 'approved' });
+      return write([['set', 'registrations/' + reg.id, body(next)]].concat(recount(state.registrations.map((r) => (r.id === reg.id ? next : r)), [reg.classId])));
+    },
+    removeReg: (reg) => write([['del', 'registrations/' + reg.id]].concat(recount(state.registrations.filter((r) => r.id !== reg.id), [reg.classId]))),
+    save: (col, id, data) => write([['set', col + '/' + (id || rid()), data]]),
+    remove: (col, id) => write([['del', col + '/' + id]]),
+    loadSample: () => write(sampleOps()),
+  };
+})();

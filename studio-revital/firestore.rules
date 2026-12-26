@@ -1,0 +1,34 @@
+rules_version = '2';
+// מדביקים ב־Firebase Console → Firestore Database → Rules → Publish
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // מנהל/ת = יש מסמך admins/{uid}. יוצרים אותו רק ידנית ב־Console, אף אחד לא יכול לכתוב אותו מהאתר.
+    function isAdmin() { return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+    match /classes/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /posts/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /settings/{id} { allow read: if true; allow write: if isAdmin(); }
+
+    // כל מבקר/ת יכול/ה לשלוח בקשה, אבל רק הניהול קורא, מאשר ומוחק
+    match /registrations/{id} {
+      allow read, update, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['classId', 'className', 'kind', 'studentName', 'age', 'contactName', 'phone', 'note', 'status', 'createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.kind in ['trial', 'regular']
+        && text(request.resource.data.studentName, 1, 60)
+        && text(request.resource.data.contactName, 0, 60)
+        && text(request.resource.data.phone, 9, 20)
+        && text(request.resource.data.note, 0, 500)
+        && text(request.resource.data.className, 1, 60)
+        && request.resource.data.age is int && request.resource.data.age >= 2 && request.resource.data.age <= 99
+        && request.resource.data.createdAt is number
+        && text(request.resource.data.classId, 1, 60)
+        && exists(/databases/$(database)/documents/classes/$(request.resource.data.classId));
+    }
+    match /attendance/{id} { allow read, write: if isAdmin(); }
+  }
+}
