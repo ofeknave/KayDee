@@ -1,0 +1,32 @@
+# סטודיו רויטל
+
+אתר ואפליקציית ניהול לסטודיו למחול. קבצים סטטיים בלבד, בלי שלב build.
+
+- **האתר:** מערכת שעות עם סינון לפי סגנון וגיל, בקשת הרשמה או שיעור ניסיון, הודעות ופרטי קשר.
+- **ניהול** (`#manage`): אישור בקשות, תלמידים, נוכחות, שיעורים, הודעות ופרטי הסטודיו. מקום בשיעור נתפס רק אחרי אישור.
+
+## הרצה מקומית
+
+```bash
+cd studio-revital && python3 -m http.server 8080
+```
+
+## מצב הדגמה
+
+כל עוד `FIREBASE_CONFIG = null` ב־`config.js`, הכל נשמר בדפדפן הזה בלבד, אין סיסמה לניהול, והרשמות **לא מגיעות לסטודיו**. מערכת השעות היא דוגמה.
+
+## חיבור אמיתי (Firebase)
+
+1. <https://console.firebase.google.com> → **Add project** (פרויקט נפרד לסטודיו).
+2. **Authentication → Sign-in method** → מפעילים **Email/Password**. אחר כך **Users → Add user** ויוצרים חשבון לניהול. מעתיקים את ה־**User UID**.
+3. **Firestore Database → Create database** (Production mode). בלשונית **Rules** מדביקים את `firestore.rules` → **Publish**.
+4. בלשונית **Data** יוצרים collection בשם `admins`, עם מסמך שה־Document ID שלו הוא ה־UID (שדה כלשהו, למשל `name`).
+5. **Project settings → Your apps → Web** → מעתיקים את `firebaseConfig` ל־`config.js`.
+6. **Authentication → Settings → Authorized domains** → מוסיפים `ofeknave.github.io`.
+7. נכנסים לניהול ומזינים שיעורים ופרטי סטודיו.
+
+טופס ההרשמה פתוח לכולם. אם מגיע ספאם, מפעילים Firebase App Check.
+
+## העלאה לאוויר
+
+אחרי מיזוג ל־`main`, ה־workflow ‏`deploy-daily-app.yml` מעלה את האתר ל־**https://ofeknave.github.io/KayDee/revital/**

@@ -1,0 +1,11 @@
+{
+  "name": "סטודיו רויטל",
+  "short_name": "סטודיו רויטל",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6b3c3",
+  "theme_color": "#f6b3c3",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

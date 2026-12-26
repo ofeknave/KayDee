@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>סטודיו רויטל</title>
+  <meta name="claude:search" content="Hebrew web app for a dance studio. Visitors browse a weekly class timetable, filter it by dance style and age, and ask to join a class or a trial lesson. A management area handles requests, classes, students, attendance and notices. Right-to-left, ballet pink with a cut-out dancer and vermilion skirt.">
+  <meta name="description" content="סטודיו רויטל, סטודיו למחול: מערכת שעות והרשמה לשיעורים.">
+  <meta name="theme-color" content="#f6b3c3">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Karantina:wght@400;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <p id="demo" class="demo" hidden>גרסת הדגמה: השיעורים הם דוגמה, והנתונים נשמרים רק בדפדפן הזה.</p>
+  <header class="top">
+    <a href="#home" class="logo">סטודיו רויטל</a>
+    <nav aria-label="ראשי">
+      <a href="#schedule">מערכת שעות</a>
+      <a href="#styles">סגנונות</a>
+      <a href="#contact">יצירת קשר</a>
+    </nav>
+  </header>
+
+  <main id="site">
+    <section class="hero" id="home">
+      <div class="hero-text">
+        <h1>סטודיו רויטל</h1>
+        <p id="about"></p>
+        <a class="btn" href="#schedule">בחירת שיעור והרשמה</a>
+        <div id="next"></div>
+      </div>
+      <svg class="dancer" viewBox="0 0 640 660" role="img" aria-label="איור של רקדנית בתנוחת ערבסק">
+        <circle cx="330" cy="300" r="280" fill="var(--spot)"/>
+        <ellipse cx="300" cy="628" rx="210" ry="16" fill="var(--shade)"/>
+        <g fill="var(--figure)">
+          <path d="M295 348L295 352L295 358L294 364L294 372L294 379L293 388L293 396L292 404L292 411L291 418L291 424L291 430L290 436L290 442L289 448L289 454L288 460L288 466L288 472L288 478L287 484L287 490L286 496L286 502L286 508L285 513L285 519L285 524L285 529L285 534L285 539L285 544L285 548L286 553L286 557L286 562L286 566L287 570L287 575L287 579L287 584L287 588L287 593L287 598L287 603L286 608L286 612L286 616L286 619L287 621A4 4 0 0 0 295 623L296 620L297 617L298 613L299 609L300 605L301 600L302 595L303 590L304 585L305 581L306 577L307 572L308 568L309 564L310 559L311 555L312 550L313 546L314 541L315 536L316 531L316 525L316 520L316 515L317 509L317 504L317 498L317 493L318 487L318 482L320 476L321 471L322 465L324 460L325 454L327 448L328 442L330 436L331 429L333 422L334 415L335 408L336 399L337 391L337 383L338 375L339 368L340 361L340 356L341 352Z"/>
+          <path d="M346 361L350 360L355 358L361 355L368 352L376 349L384 346L392 342L400 338L408 334L415 330L422 326L428 321L434 317L440 312L446 307L451 302L457 297L462 292L467 287L472 282L477 277L483 272L488 267L493 262L498 257L502 252L507 247L512 242L516 237L521 232L525 226L529 220L533 214L537 208L541 202L545 196L549 190L552 184L556 179L559 173L562 167L566 161L569 155L572 149L575 143L578 137L580 132L582 127L584 123L585 120A4 4 0 0 0 579 116L576 119L574 122L571 127L568 131L564 136L561 142L557 147L553 153L549 158L545 163L541 168L537 173L532 178L528 183L523 188L518 193L514 198L509 203L504 208L499 212L495 217L490 222L486 227L481 232L476 236L472 241L467 245L462 250L457 254L452 258L446 262L441 266L435 270L429 274L424 278L418 281L412 285L406 288L401 291L395 294L389 297L382 299L375 302L368 305L360 308L353 311L346 313L339 315L334 317L330 319Z"/>
+          <path d="M268 210L265 209L260 209L254 208L248 207L241 206L234 205L228 204L221 202L215 200L209 198L204 196L198 193L192 189L186 186L180 181L174 177L168 173L162 169L156 165L150 161L145 158L140 155L135 152L130 149L126 146L121 144L116 141L112 139L107 137L103 135L98 133L93 131L88 129L82 128L78 126L73 125L69 124L65 123L62 123L59 122A4 4 0 0 0 57 130L59 131L62 132L66 133L70 135L75 136L79 138L84 139L89 141L93 143L97 145L102 148L106 150L110 153L114 155L118 158L123 161L127 164L132 168L137 171L142 175L147 178L152 183L157 187L163 192L169 196L175 201L181 206L188 210L194 214L201 218L208 221L215 223L222 225L230 227L237 229L244 230L250 231L256 232L260 233L264 234Z"/>
+          <path d="M282 232L286 231L290 231L296 230L303 229L310 227L317 226L325 224L333 221L340 219L347 215L353 211L359 206L365 201L370 196L376 191L381 185L385 180L390 175L394 170L398 166L401 162L405 158L407 154L410 151L412 148L415 145L417 142L419 140L421 137L424 135L427 132L430 129L434 127L438 124L441 121L445 119L448 117L452 115L454 113L456 111A4 4 0 0 0 452 105L450 106L447 107L444 109L440 111L436 113L432 115L428 118L424 120L420 123L416 125L413 128L410 131L407 133L404 136L402 139L399 142L396 145L393 148L390 151L386 154L382 158L377 163L373 168L368 173L363 177L357 182L352 187L347 191L342 194L337 197L332 199L326 201L320 202L313 203L306 205L299 205L293 206L287 207L282 207L278 208Z"/>
+          <path d="M276 209L274 206L273 201L271 196L270 190L268 183L266 177L264 171L262 165L261 161L260 157A10 10 0 0 0 240 163L241 166L242 171L243 176L245 182L246 189L248 195L249 202L251 207L252 212L252 215Z"/>
+        </g>
+        <path d="M242 214Q268 200 300 212Q306 268 350 322L296 352Q250 290 242 214Z" fill="var(--bodice)"/>
+        <ellipse cx="240" cy="136" rx="29" ry="36" transform="rotate(-14 240 136)" fill="var(--figure)"/>
+        <circle cx="272" cy="108" r="19" fill="var(--figure)"/>
+        <path d="M288 338Q318 306 354 308Q450 296 530 352Q500 362 492 386Q460 384 444 414Q410 406 388 440Q356 424 330 452Q300 428 268 446Q256 414 222 414Q246 368 288 338Z" fill="var(--accent)"/>
+        <path d="M530 352Q500 362 492 386Q460 384 444 414Q410 406 388 440Q356 424 330 452Q300 428 268 446Q262 430 250 422Q400 418 530 352Z" fill="var(--accent-deep)"/>
+        <g fill="none" stroke="var(--fold)" stroke-width="4" stroke-linecap="round"><path d="M316 336Q296 372 286 412"/><path d="M340 332Q350 372 346 416"/><path d="M362 328Q410 350 428 384"/></g>
+      </svg>
+    </section>
+
+    <section id="posts" class="posts" hidden><h2>הודעות מהסטודיו</h2><div id="postList"></div></section>
+
+    <section id="schedule" class="band">
+      <div class="head"><h2>מערכת שעות</h2>
+        <div class="filters">
+          <label>סגנון <select id="fStyle"></select></label>
+          <label>גיל <input id="fAge" type="number" inputmode="numeric" min="2" max="99" placeholder="כל הגילים"></label>
+        </div>
+      </div>
+      <div id="week" class="week"></div>
+    </section>
+
+    <section id="styles" class="band styles"><h2>מה רוקדים כאן</h2><div id="styleList"></div></section>
+
+    <section id="contact" class="band contact"><h2>יצירת קשר</h2><div id="contactBox"></div></section>
+  </main>
+
+  <main id="manage" class="band" hidden></main>
+
+  <footer><span>סטודיו רויטל</span><a href="#manage">כניסה לניהול</a></footer>
+
+  <dialog id="dlg"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
