@@ -222,7 +222,7 @@
   try { wanted = localStorage.getItem(PREF) !== 'off'; } catch (e) { /* אין שמירה: ברירת המחדל */ }
   song.volume = 0.35;
   const play = () => song.play().catch(() => {});
-  const show = () => music.setAttribute('aria-pressed', String(!song.paused));
+  const show = () => { music.setAttribute('aria-pressed', String(!song.paused)); document.body.classList.toggle('playing', !song.paused); };
   song.onplay = song.onpause = show;
   const first = (e) => { if (wanted && song.paused && !music.contains(e.target)) play(); };
   ['click', 'keydown'].forEach((n) => document.addEventListener(n, first));
@@ -235,6 +235,12 @@
   let resume = false;
   document.addEventListener('visibilitychange', () => { if (document.hidden) { resume = !song.paused; song.pause(); } else if (resume && wanted) play(); });
   if (wanted) play();
+
+  // ברק שעובר על הלוגו: בכניסה, ובכל מעבר עכבר או לחיצה
+  const logo = $('heroLogo'), gleam = () => logo.classList.add('gleam');
+  logo.addEventListener('animationend', (e) => { if (e.animationName === 'gleam') logo.classList.remove('gleam'); });
+  logo.onpointerenter = logo.onclick = gleam;
+  setTimeout(gleam, 700);
 
   function route() {
     const m = location.hash === '#manage', was = !$('manage').hidden;

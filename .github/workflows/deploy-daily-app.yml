@@ -39,6 +39,7 @@ jobs:
           mkdir -p _site/revital
           cp -r studio-revital/. _site/revital/
           rm -f _site/revital/README.md _site/revital/firestore.rules
+          rm -rf _site/revital/brand
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
