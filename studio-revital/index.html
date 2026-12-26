@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>סטודיו רויטל</title>
-  <meta name="claude:search" content="Hebrew web app for a dance studio. Visitors browse a weekly class timetable, filter it by dance style and age, and ask to join a class or a trial lesson. A management area handles requests, classes, students, attendance and notices. Right-to-left, ballet pink with a cut-out dancer and vermilion skirt.">
+  <meta name="claude:search" content="Hebrew web app for a dance studio. Visitors browse a weekly class timetable, filter it by dance style and age, and ask to join a class or a trial lesson. The studio song plays in the background with an on/off button. A management area handles requests, classes, students, attendance and notices. Right-to-left, ballet pink with a cut-out dancer and vermilion skirt.">
   <meta name="description" content="סטודיו רויטל, סטודיו למחול: מערכת שעות והרשמה לשיעורים.">
   <meta name="theme-color" content="#f6b3c3">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -72,6 +72,11 @@
   <main id="manage" class="band" hidden></main>
 
   <footer><span>סטודיו רויטל</span><a href="#manage">כניסה לניהול</a></footer>
+
+  <audio id="song" src="song.mp3" loop preload="metadata"></audio>
+  <button id="music" type="button" aria-pressed="false" aria-label="מוזיקת רקע" title="מוזיקת רקע">
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><ellipse cx="6" cy="18" rx="3.4" ry="2.8" fill="currentColor"/><ellipse cx="17" cy="16" rx="3.4" ry="2.8" fill="currentColor"/><path class="off" d="M3 3l18 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+  </button>
 
   <dialog id="dlg"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>

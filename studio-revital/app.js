@@ -215,6 +215,27 @@
     try { await S.login(v.email.trim(), v.password); } catch (x) { err.textContent = x.code === 'auth/network-request-failed' ? 'אין חיבור לאינטרנט.' : 'המייל או הסיסמה שגויים.'; }
   });
 
+  // ---------- מוזיקת רקע
+  // דפדפנים חוסמים צליל לפני לחיצה, ולכן אם הניגון המיידי נחסם השיר מתחיל בלחיצה הראשונה בדף
+  const song = $('song'), music = $('music'), PREF = 'studio-revital:music';
+  let wanted = true;
+  try { wanted = localStorage.getItem(PREF) !== 'off'; } catch (e) { /* אין שמירה: ברירת המחדל */ }
+  song.volume = 0.35;
+  const play = () => song.play().catch(() => {});
+  const show = () => music.setAttribute('aria-pressed', String(!song.paused));
+  song.onplay = song.onpause = show;
+  const first = (e) => { if (wanted && song.paused && !music.contains(e.target)) play(); };
+  ['click', 'keydown'].forEach((n) => document.addEventListener(n, first));
+  music.onclick = () => {
+    wanted = song.paused;
+    try { localStorage.setItem(PREF, wanted ? 'on' : 'off'); } catch (e) { /* לא נשמר */ }
+    if (wanted) song.play().catch(() => toast('השיר לא נטען. בדקו את החיבור ונסו שוב.')); else song.pause();
+  };
+  // לא ממשיכים לנגן כשעוברים לאפליקציה או ללשונית אחרת
+  let resume = false;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { resume = !song.paused; song.pause(); } else if (resume && wanted) play(); });
+  if (wanted) play();
+
   function route() {
     const m = location.hash === '#manage', was = !$('manage').hidden;
     $('site').hidden = m; $('manage').hidden = !m;
