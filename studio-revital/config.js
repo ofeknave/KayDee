@@ -4,4 +4,11 @@
  * איך מחברים (פעם אחת, בחינם): README.md. הערכים אינם סודיים; האבטחה נעשית ב־firestore.rules.
  */
 window.STUDIO_NAME = 'סטודיו רויטל';
-window.FIREBASE_CONFIG = null;
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCuez5ynDHsLMcs8Hdsq2Fp3LVse8FzXig",
+  authDomain: "studio-revital-e4471.firebaseapp.com",
+  projectId: "studio-revital-e4471",
+  storageBucket: "studio-revital-e4471.firebasestorage.app",
+  messagingSenderId: "552936740853",
+  appId: "1:552936740853:web:682e2888cf088170f5b2bc"
+};
