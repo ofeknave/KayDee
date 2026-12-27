@@ -329,3 +329,5 @@ button.pos:hover { border-color: var(--accent); }
 .chat-form .btn { flex-shrink: 0; }
 .rooms + .hint { margin: 18px 0 0; }
 .rooms-head + .rooms { margin-top: 18px; }
+.rooms-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#flipBtn.on { border-color: var(--busy); color: var(--busy); background: rgba(239, 59, 59, .12); }

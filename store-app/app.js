@@ -181,7 +181,11 @@
     return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
   }
   const overdue = (r) => r.occupied && elapsed(r.occupiedAt) >= LONG_STAY;
-  function roomClass(r) { return `room c-${r.occupied ? 'busy' : esc(r.color || 'none')}${overdue(r) ? ' overdue' : ''}`; }
+  // מצב הפוך (לכל משתמש בנפרד, נשמר במכשיר): תא פנוי אדום, לחיצה מורידה את הצבע ומפעילה את הטיימר
+  const flipKey = () => 'store-app:roomsFlip:' + ((S.state.user && S.state.user.uid) || '');
+  const flipped = () => { try { return localStorage.getItem(flipKey()) === '1'; } catch (e) { return false; } };
+  const roomColor = (r) => flipped() ? (r.occupied ? 'none' : 'busy') : (r.occupied ? 'busy' : esc(r.color || 'none'));
+  function roomClass(r) { return `room c-${roomColor(r)}${overdue(r) ? ' overdue' : ''}`; }
   function roomInner(r) {
     return `<span class="room-num">${r.n}</span>
       ${r.label ? `<span class="room-label">${esc(r.label)}</span>` : ''}
@@ -197,12 +201,17 @@
           <span class="stat free"><b>${rooms.length - occ}</b> פנויים</span>
           <span class="stat busy"><b>${occ}</b> תפוסים</span>
         </div>
-        ${can.roomCount() ? '<button class="btn" id="countBtn">⚙️ מספר תאים</button>' : ''}
+        <div class="rooms-actions">
+          <button class="btn ${flipped() ? 'on' : ''}" id="flipBtn" aria-pressed="${flipped()}" title="מחליף את מה שקורה בלחיצה קצרה — רק אצלך">🔄 ${flipped() ? 'מצב הפוך: פעיל' : 'מצב הפוך'}</button>
+          ${can.roomCount() ? '<button class="btn" id="countBtn">⚙️ מספר תאים</button>' : ''}
+        </div>
       </div>
       ${rooms.length ? `<div class="rooms" id="rooms">
         ${rooms.map((r) => `<button class="${roomClass(r)}" data-id="${esc(r.id)}" aria-label="תא ${r.n}${r.occupied ? ', תפוס' : ', פנוי'}">${roomInner(r)}</button>`).join('')}
       </div>` : '<p class="empty">אין עדיין תאים.</p>'}
-      <p class="hint">לחיצה קצרה — סימון תפוס (אדום) / פנוי · לחיצה ארוכה — פרטי התא וצביעה · הטיימר מראה כמה זמן התא תפוס, ואחרי 10 דקות מספר התא מהבהב</p>
+      <p class="hint">${flipped()
+        ? 'מצב הפוך: תא פנוי אדום · לחיצה קצרה — הצבע יורד והטיימר מתחיל, לחיצה נוספת — הצבע חוזר והטיימר נעצר'
+        : 'לחיצה קצרה — סימון תפוס (אדום) / פנוי'} · לחיצה ארוכה — פרטי התא וצביעה · הטיימר מראה כמה זמן התא תפוס, ואחרי 10 דקות מספר התא מהבהב</p>
       ${syncNote()}`;
   }
 
@@ -221,6 +230,12 @@
   function mountRooms(root) {
     const countBtn = $('#countBtn', root);
     if (countBtn) countBtn.addEventListener('click', openCountDialog);
+    $('#flipBtn', root).addEventListener('click', () => {
+      const on = !flipped();
+      try { localStorage.setItem(flipKey(), on ? '1' : '0'); } catch (e) {}
+      toast(on ? 'מצב הפוך הופעל — תא פנוי אדום, לחיצה מפעילה טיימר' : 'חזרה למצב הרגיל');
+      lastKey = ''; render();
+    });
   }
 
   // לחיצה קצרה / ארוכה — עם עכבר, מגע ומקלדת. מאזינים על המסמך כדי שעדכון בזמן אמת לא ישבור לחיצה.
@@ -264,7 +279,7 @@
     const log = (r.log || []).slice().reverse();
     return `
       <div class="modal-head">
-        <span class="room mini c-${r.occupied ? 'busy' : esc(r.color || 'none')}"><span class="room-num">${r.n}</span></span>
+        <span class="room mini c-${roomColor(r)}"><span class="room-num">${r.n}</span></span>
         <div><h3>תא ${r.n}${r.label ? ' · ' + esc(r.label) : ''}</h3>
         <small class="muted">${r.occupied ? `🔴 תפוס מאז ${fmtTime(r.occupiedAt)} · <b class="dlg-timer" data-since="${Number(r.occupiedAt) || ''}" dir="ltr">${timer(r.occupiedAt)}</b>` : '🟢 פנוי'}</small></div>
         <button class="icon-btn" data-close aria-label="סגירה">✕</button>
@@ -280,7 +295,8 @@
       <div class="swatches" role="radiogroup" aria-label="צבע">
         ${S.COLORS.map((c) => `<button class="swatch c-${c} ${(r.color || 'none') === c ? 'on' : ''}" data-color="${c}" role="radio" aria-checked="${(r.color || 'none') === c}" title="${COLOR_NAMES[c]}"><span>${COLOR_NAMES[c]}</span></button>`).join('')}
       </div>
-      ${r.occupied ? '<p class="note">הצבע יוצג אחרי שהתא יסומן כפנוי (בזמן שהוא תפוס הוא אדום).</p>' : ''}
+      ${flipped() ? '<p class="note">את/ה במצב הפוך — אצלך תא פנוי אדום ותא עם טיימר בלי צבע, ולכן הצבע שבוחרים כאן לא מוצג אצלך.</p>'
+        : r.occupied ? '<p class="note">הצבע יוצג אחרי שהתא יסומן כפנוי (בזמן שהוא תפוס הוא אדום).</p>' : ''}
       ${can.roomLabel() ? `<h4>שם / תיאור לתא</h4><div class="row"><input id="rLabel" maxlength="24" placeholder="למשל: נגיש, VIP" value="${esc(r.label || '')}"><button class="btn" id="rLabelSave">שמירה</button></div>` : ''}
       <h4>הערה</h4>
       <div class="row"><textarea id="rNote" rows="2" maxlength="200" placeholder="למשל: מראה סדוקה">${esc(r.note || '')}</textarea><button class="btn" id="rNoteSave">שמירה</button></div>
