@@ -19,7 +19,12 @@ async function main() {
 
   const leads = docs.map((d) => d.data()).sort((a, b) => a.createdAt - b.createdAt);
   const when = (t) => new Date(t).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short' });
-  const lines = (l) => [['טלפון', l.phone], ['מייל', l.email], ['הודעה', l.note], ['נשלח', when(l.createdAt)]].filter((x) => x[1]);
+  const digits = (p) => p.replace(/\D/g, '').replace(/^(972|0)/, '');
+  const lines = (l) => [['שם', l.name], ['טלפון', l.phone], ['מייל', l.email], ['מה צריך', l.note], ['התקבל', when(l.createdAt)]].filter((x) => x[1]);
+  const link = (href, text) => `<a href="${esc(href)}" style="display:inline-block;margin:0 0 0 8px;padding:10px 18px;border-radius:22px;background:#e8bd55;color:#1a1204;font-weight:bold;text-decoration:none">${text}</a>`;
+  const card = (l) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e6dcc3;border-radius:12px;margin:0 0 16px"><tr><td style="padding:8px 20px 20px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${lines(l).map(([k, v]) => `<tr><td width="80" valign="top" style="padding:12px 0;border-bottom:1px solid #f0e9d8;color:#7a6a45">${k}</td><td style="padding:12px 0;border-bottom:1px solid #f0e9d8;font-weight:bold;white-space:pre-wrap;word-break:break-word">${k === 'טלפון' || k === 'מייל' ? `<span dir="ltr">${esc(v)}</span>` : esc(v)}</td></tr>`).join('')}</table>
+<p style="margin:20px 0 0">${l.phone ? link('https://wa.me/972' + digits(l.phone), 'וואטסאפ') + link('tel:+972' + digits(l.phone), 'חיוג') : ''}${l.email ? link('mailto:' + encodeURIComponent(l.email), 'מענה במייל') : ''}</p></td></tr></table>`;
   const port = Number(env.SMTP_PORT || 465);
   const mailer = nodemailer.createTransport({ host: env.SMTP_HOST, port, secure: port === 465, ...(env.SMTP_PASS ? { auth: { user: env.SMTP_USER, pass: env.SMTP_PASS } } : {}) });
   await mailer.sendMail({
@@ -27,8 +32,11 @@ async function main() {
     to,
     ...(leads.length === 1 && leads[0].email ? { replyTo: leads[0].email } : {}),
     subject: leads.length === 1 ? `פנייה חדשה: ${leads[0].name} רוצה אתר` : `${leads.length} פניות חדשות לאתר`,
-    text: leads.map((l) => [l.name, ...lines(l).map((x) => x.join(': '))].join('\n')).join('\n\n'),
-    html: `<div dir="rtl" style="font-family:Arial,sans-serif;font-size:16px">${leads.map((l) => `<h3>${esc(l.name)}</h3>${lines(l).map(([k, v]) => `<p style="margin:4px 0;white-space:pre-wrap"><b>${k}:</b> ${esc(v)}</p>`).join('')}`).join('<hr>')}</div>`,
+    text: leads.map((l) => lines(l).map((x) => x.join(': ')).join('\n')).join('\n\n'),
+    html: `<!doctype html><html lang="he" dir="rtl"><body style="margin:0;background:#f6f1e4"><div dir="rtl" style="max-width:560px;margin:0 auto;padding:20px 16px;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#1a1204;text-align:right">
+<h1 style="margin:0 0 16px;padding:18px 20px;border-radius:12px;background:#0b0b0c;color:#e8bd55;font-size:22px">${leads.length === 1 ? 'פנייה חדשה לאתר' : leads.length + ' פניות חדשות לאתר'}</h1>
+${leads.map(card).join('')}
+<p style="margin:0;color:#7a6a45;font-size:14px">נשלח מהטופס "רוצים אתר?" באתר סטודיו רויטל. כל הפניות נמצאות גם באזור הניהול, בלשונית "פניות".</p></div></body></html>`,
   });
   // מסמנים רק אחרי שליחה מוצלחת. פנייה שנמחקה בינתיים לא נוצרת מחדש.
   await Promise.all(docs.map((d) => d.ref.update({ mailedAt: Date.now() }).catch(() => {})));
