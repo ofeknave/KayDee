@@ -100,29 +100,56 @@
     email: ['מייל', (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'כתובת המייל לא תקינה.', (v) => 'mailto:' + v],
     instagram: ['אינסטגרם', (v) => /^[\w.]+$/.test(v), 'באינסטגרם כותבים רק שם משתמש, בלי קישור.', (v) => 'https://instagram.com/' + v],
     tiktok: ['טיקטוק', (v) => /^[\w.]+$/.test(v), 'בטיקטוק כותבים רק שם משתמש, בלי קישור.', (v) => 'https://www.tiktok.com/@' + v],
+    leads: ['השארת פרטים', () => true, '', null],
     link: ['אתר', (v) => /^https:\/\/[^\s]+\.[^\s]+$/.test(v), 'קישור לאתר מתחיל ב־https://', (v) => v],
   };
   const credit = () => Object.assign({ name: '', ways: [] }, st.settings.find((x) => x.id === 'credit'));
   const ways = () => credit().ways.filter((w) => WAYS[w.type] && WAYS[w.type][1](w.value));
   let wayId = 0;
-  const wayRow = (w) => { const n = ++wayId; return `<div class="way"><label>סוג<select id="w-type-${n}">${Object.keys(WAYS).map((k) => `<option value="${k}" ${k === w.type ? 'selected' : ''}>${WAYS[k][0]}</option>`).join('')}</select></label><label>פרטים<input id="w-value-${n}" dir="ltr" maxlength="120" value="${esc(w.value)}"></label><button type="button" data-act="delWay" aria-label="הסרת דרך הקשר">✕</button></div>`; };
+  const isMail = WAYS.email[1];
+  const leadsMail = () => (st.private.find((x) => x.id === 'leads') || {}).email || '';
+  const wayLabel = (type) => (type === 'leads' ? 'מייל לקבלת הפניות (רק מנהלים רואים)' : 'פרטים');
+  const wayRow = (w) => { const n = ++wayId; return `<div class="way"><label>סוג<select id="w-type-${n}">${Object.keys(WAYS).map((k) => `<option value="${k}" ${k === w.type ? 'selected' : ''}>${WAYS[k][0]}</option>`).join('')}</select></label><label><span>${wayLabel(w.type)}</span><input id="w-value-${n}" dir="ltr" maxlength="120" value="${esc(w.value)}"></label><button type="button" data-act="delWay" aria-label="הסרת דרך הקשר">✕</button></div>`; };
   function openCredit() {
-    const c = credit();
-    form('שורת "רוצים אתר?"', `<p class="note">מופיעה בתחתית האתר, גלויה לכולם, ורק אם יש לפחות דרך קשר אחת.</p>${field('למי לפנות', 'name', c.name, 'maxlength="60"')}
-      <div id="wayRows" style="display:grid;gap:12px">${(c.ways.length ? c.ways : [{ type: 'whatsapp', value: '' }]).map(wayRow).join('')}</div>
+    const c = credit(), rows = c.ways.map((w) => (w.type === 'leads' ? { type: 'leads', value: leadsMail() } : w));
+    form('שורת "רוצים אתר?"', `<p class="note">מופיעה בתחתית האתר, גלויה לכולם, ורק אם יש לפחות דרך קשר אחת. "השארת פרטים" פותחת ללקוח טופס של טלפון ומייל, והפניות מגיעות ללשונית "פניות".</p>${field('למי לפנות', 'name', c.name, 'maxlength="60"')}
+      <div id="wayRows" style="display:grid;gap:12px">${(rows.length ? rows : [{ type: 'whatsapp', value: '' }]).map(wayRow).join('')}</div>
       <button type="button" data-act="addWay" style="justify-self:start">הוספת דרך קשר</button>`, 'שמירה', async (v) => {
-      const list = [...dlg.querySelectorAll('.way')].map((r) => ({ type: r.querySelector('select').value, value: r.querySelector('input').value.trim() })).filter((w) => w.value);
+      const list = [...dlg.querySelectorAll('.way')].map((r) => ({ type: r.querySelector('select').value, value: r.querySelector('input').value.trim() })).filter((w) => w.value || w.type === 'leads');
       list.forEach((w) => { if (w.type === 'instagram' || w.type === 'tiktok') w.value = w.value.replace(/^@/, ''); });
       const bad = list.find((w) => !WAYS[w.type][1](w.value));
       if (bad) return WAYS[bad.type][2];
-      await S.save('settings', 'credit', { name: v.name.trim(), ways: list });
+      const leads = list.filter((w) => w.type === 'leads');
+      if (leads.length > 1) return 'אפשר להוסיף "השארת פרטים" פעם אחת.';
+      const mail = leads.length ? leads[0].value : null;
+      if (mail && !isMail(mail)) return 'המייל לקבלת הפניות לא תקין.';
+      try {
+        // המייל נשמר במסמך פרטי, ולא בהגדרות שגלויות לכולם
+        await S.saveCredit({ name: v.name.trim(), ways: list.map((w) => (w.type === 'leads' ? { type: 'leads', value: '' } : w)) }, mail);
+      } catch (e) {
+        if (e.code === 'permission-denied') return 'Firebase חסם את השמירה. צריך לעדכן שם את כללי האבטחה (Firestore ← Rules) לגרסה החדשה.';
+        throw e;
+      }
       dlg.close(); toast(list.length ? 'השורה מופיעה בתחתית האתר' : 'השורה הוסרה מהאתר');
+    });
+  }
+  function openLead() {
+    form('רוצים אתר משלכם?', `<p>השאירו טלפון או מייל ונחזור אליכם.</p>${field('שם', 'name', '', 'required maxlength="60" autocomplete="name"')}
+      ${field('טלפון', 'phone', '', 'type="tel" maxlength="20" autocomplete="tel" dir="ltr"')}${field('מייל', 'email', '', 'type="email" maxlength="120" autocomplete="email" dir="ltr"')}
+      ${area('איזה אתר אתם צריכים? (לא חובה)', 'note', '')}`, 'שליחה', async (v) => {
+      Object.keys(v).forEach((k) => { v[k] = v[k].trim(); });
+      if (!v.name) return 'חסר שם.';
+      if (!v.phone && !v.email) return 'צריך טלפון או מייל כדי שנוכל לחזור אליכם.';
+      if (v.phone && !okPhone(v.phone)) return 'מספר הטלפון לא תקין.';
+      if (v.email && !isMail(v.email)) return 'כתובת המייל לא תקינה.';
+      await S.addLead(v);
+      dlg.innerHTML = `<h2>${st.demo ? 'הפנייה נשמרה בהדגמה' : 'קיבלנו, תודה'}</h2><p>${st.demo ? 'זו גרסת הדגמה, ולכן הפנייה לא נשלחה לאף אחד.' : 'נחזור אליכם בהקדם.'}</p><div class="row" style="margin-top:18px"><button data-act="close">סגירה</button></div>`;
     });
   }
   function renderCredit() {
     const c = credit(), list = ways();
     $('credit').hidden = !list.length;
-    $('credit').innerHTML = `<span>רוצים אתר לעסק או לעצמכם? ${c.name ? 'דברו עם ' + esc(c.name) : 'דברו איתנו'}</span>` + list.map((w) => `<a href="${esc(WAYS[w.type][3](w.value))}" ${/^(phone|email)$/.test(w.type) ? '' : 'target="_blank" rel="noopener"'} aria-label="${esc(WAYS[w.type][0] + ' ' + w.value)}">${w.type === 'phone' || w.type === 'email' ? `<bdi dir="ltr">${esc(w.value)}</bdi>` : WAYS[w.type][0]}</a>`).join('');
+    $('credit').innerHTML = `<span>רוצים אתר לעסק או לעצמכם? ${c.name ? 'דברו עם ' + esc(c.name) : 'דברו איתנו'}</span>` + list.map((w) => (w.type === 'leads' ? '<button data-act="lead">השארת פרטים</button>' : `<a href="${esc(WAYS[w.type][3](w.value))}" ${/^(phone|email)$/.test(w.type) ? '' : 'target="_blank" rel="noopener"'} aria-label="${esc(WAYS[w.type][0] + ' ' + w.value)}">${w.type === 'phone' || w.type === 'email' ? `<bdi dir="ltr">${esc(w.value)}</bdi>` : WAYS[w.type][0]}</a>`)).join('');
   }
 
   function openSettings() {
@@ -193,9 +220,10 @@
         <h3 style="margin-block:20px 8px">נכחו ${people.filter((r) => present.includes(r.id)).length} מתוך ${people.length}</h3>
         ${people.map((r) => `<label class="check"><input type="checkbox" id="p-${esc(r.id)}" data-present="${esc(r.id)}" ${present.includes(r.id) ? 'checked' : ''}>${esc(r.studentName)}</label>`).join('') || '<p class="empty">אין תלמידים מאושרים בשיעור הזה.</p>'}`;
     }],
+    leads: ['פניות', () => st.leads.slice().sort((a, b) => b.createdAt - a.createdAt).map((l) => `<div class="item"><div><h3>${esc(l.name)}</h3><p>${[l.phone, l.email].filter(Boolean).map((x) => `<bdi dir="ltr">${esc(x)}</bdi>`).join(', ')}</p>${l.note ? `<p>${esc(l.note)}</p>` : ''}<p class="note">${new Date(l.createdAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}${l.mailedAt ? ', נשלח במייל' : ''}</p></div><div class="row">${l.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(wa(l.phone))}">וואטסאפ</a>` : ''}${l.email ? `<a class="btn" href="mailto:${esc(encodeURIComponent(l.email))}">מייל</a>` : ''}${btn('delLead', l.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">עוד אין פניות של אנשים שרוצים אתר.</p>'],
     classes: ['שיעורים', () => `<div class="row" style="margin-bottom:16px">${btn('newClass', '', 'שיעור חדש', 'main')}${st.classes.length ? '' : btn('sample', '', 'טעינת מערכת לדוגמה')}</div>` + classes().map((k) => `<div class="item"><div><h3>${esc(k.name)}</h3><p>${esc(when(k))}, ${esc(ages(k))}${k.teacher ? ', ' + esc(k.teacher) : ''}</p><p class="note">${k.taken || 0} מתוך ${esc(k.capacity)} מקומות תפוסים</p></div><div class="row">${btn('editClass', k.id, 'עריכה')}${btn('delClass', k.id, 'מחיקה')}</div></div>`).join('')],
     posts: ['הודעות', () => btn('newPost', '', 'הודעה חדשה', 'main') + '<div style="margin-top:16px">' + (st.posts.slice().sort((a, b) => b.createdAt - a.createdAt).map((p) => `<div class="item"><div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div><div class="row">${btn('editPost', p.id, 'עריכה')}${btn('delPost', p.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">שלוש ההודעות האחרונות מוצגות בראש האתר.</p>') + '</div>'],
-    settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת', i.address], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main') + `<div class="item" style="margin-top:28px"><div><h3>שורת "רוצים אתר?" בתחתית האתר</h3><p>${ways().length ? esc([credit().name, ...ways().map((w) => WAYS[w.type][0] + ': ' + w.value)].filter(Boolean).join(', ')) : 'עוד אין דרכי קשר, ולכן השורה לא מופיעה'}</p></div><div class="row">${btn('credit', '', 'עריכה והוספת דרכי קשר')}</div></div>`; }],
+    settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת', i.address], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main') + `<div class="item" style="margin-top:28px"><div><h3>שורת "רוצים אתר?" בתחתית האתר</h3><p>${ways().length ? esc([credit().name, ...ways().map((w) => WAYS[w.type][0] + (w.type === 'leads' ? (leadsMail() ? ' (פניות נשלחות אל ' + leadsMail() + ')' : ' (בלי מייל)') : ': ' + w.value))].filter(Boolean).join(', ')) : 'עוד אין דרכי קשר, ולכן השורה לא מופיעה'}</p></div><div class="row">${btn('credit', '', 'עריכה והוספת דרכי קשר')}</div></div>`; }],
   };
   function renderManage() {
     const m = $('manage');
@@ -206,7 +234,7 @@
       return;
     }
     const n = st.registrations.filter((r) => r.status === 'pending').length, sc = m.querySelector('.tabs'), x = sc ? sc.scrollLeft : 0;
-    m.innerHTML = `<div class="head" style="margin:0 auto"><h2>ניהול הסטודיו</h2><button data-act="logout">יציאה</button></div><div class="tabs">${Object.keys(TABS).map((k) => `<button data-act="tab" data-id="${k}" aria-pressed="${k === tab}">${TABS[k][0]}${k === 'requests' && n ? ` (${n})` : ''}</button>`).join('')}</div><div>${TABS[tab][1]()}</div>`;
+    m.innerHTML = `<div class="head" style="margin:0 auto"><h2>ניהול הסטודיו</h2><button data-act="logout">יציאה</button></div><div class="tabs">${Object.keys(TABS).filter((k) => k !== 'leads' || tab === 'leads' || st.leads.length || ways().some((w) => w.type === 'leads')).map((k) => `<button data-act="tab" data-id="${k}" aria-pressed="${k === tab}">${TABS[k][0]}${k === 'requests' && n ? ` (${n})` : k === 'leads' && st.leads.length ? ` (${st.leads.length})` : ''}</button>`).join('')}</div><div>${TABS[tab][1]()}</div>`;
     m.querySelector('.tabs').scrollLeft = x;
   }
 
@@ -228,12 +256,14 @@
     sample: () => run(S.loadSample(), 'המערכת לדוגמה נטענה'),
     newPost: () => openPost(), editPost: (id) => openPost(byId('posts', id)),
     delPost: (id) => ask('מחיקת הודעה', byId('posts', id).title, 'מחיקה', () => S.remove('posts', id)),
-    settings: openSettings, credit: openCredit,
+    settings: openSettings, credit: openCredit, lead: openLead,
+    delLead: (id) => ask('מחיקת פנייה', `הפרטים של ${byId('leads', id).name} יימחקו ואי אפשר לשחזר אותם.`, 'מחיקה', () => S.remove('leads', id)),
     delWay: (id, b) => b.closest('.way').remove(),
     addWay: () => { $('wayRows').insertAdjacentHTML('beforeend', wayRow({ type: 'phone', value: '' })); $('wayRows').lastElementChild.querySelector('select').focus(); },
   };
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) ACTS[b.dataset.act](b.dataset.id, b); });
   $('fStyle').onchange = renderWeek; $('fAge').oninput = renderWeek;
+  dlg.addEventListener('change', (e) => { const r = e.target.closest('.way'); if (r && e.target.tagName === 'SELECT') r.querySelector('span').textContent = wayLabel(e.target.value); });
   $('manage').addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'attClass') { attClass = t.value; attDate = ''; renderManage(); }

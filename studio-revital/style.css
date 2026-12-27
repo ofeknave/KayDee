@@ -65,6 +65,7 @@ input,select,textarea{width:100%;min-height:46px;padding:8px 12px;border:1.5px s
 #contactBox p{white-space:pre-line}
 footer{display:flex;flex-wrap:wrap;gap:6px 24px;padding-bottom:84px!important;justify-content:space-between;align-items:center;background:#000;color:var(--ink);padding:16px max(5vw,16px)}footer a{padding:10px 0}
 #credit{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:2px 18px;align-items:center;justify-content:center;padding-bottom:12px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+#credit button{border:0;border-radius:4px;padding:0;min-height:44px;color:var(--gold);text-decoration:underline}
 #credit a{color:var(--gold);font-weight:700}
 .way{display:grid;grid-template-columns:122px minmax(0,1fr) 46px;gap:8px;align-items:end}.way button{padding:0;height:46px}
 .empty{padding:28px;background:var(--tint);border-radius:14px;grid-column:1/-1}

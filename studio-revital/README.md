@@ -29,6 +29,19 @@ cd studio-revital && python3 -m http.server 8080
 
 טופס ההרשמה פתוח לכולם. אם מגיע ספאם, מפעילים Firebase App Check.
 
+## פניות "רוצים אתר?" במייל
+
+"השארת פרטים" (פרטי הסטודיו ← שורת "רוצים אתר?") פותחת ללקוח טופס, והפניות מופיעות בלשונית "פניות". כדי שיישלחו גם במייל, `studio-revital-mailer/` רץ ב־GitHub Actions בערך כל 10 דקות. מגדירים פעם אחת ב־GitHub: **Settings → Secrets and variables → Actions**:
+
+| Secret | מה שמים |
+|---|---|
+| `REVITAL_SERVICE_ACCOUNT` | כל תוכן קובץ ה־JSON מ־Firebase: Project settings → Service accounts → Generate new private key |
+| `SMTP_HOST`, `SMTP_PORT` | `smtp.gmail.com`, `465` |
+| `SMTP_USER` | כתובת ה־Gmail ששולחת |
+| `SMTP_PASS` | App Password של Gmail (לא הסיסמה הרגילה) |
+
+הקובץ והסיסמה סודיים: רק ב־Secrets, לא בקוד ולא בצ'אט. בלעדיהם ה־workflow מדלג. ה־`SMTP_*` משותפים עם `daily-app-mailer`.
+
 ## העלאה לאוויר
 
 אחרי מיזוג ל־`main`, ה־workflow ‏`deploy-daily-app.yml` מעלה את האתר ל־**https://ofeknave.github.io/KayDee/revital/**

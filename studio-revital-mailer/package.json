@@ -1,0 +1,11 @@
+{
+  "name": "studio-revital-mailer",
+  "private": true,
+  "type": "module",
+  "description": "Emails new website enquiries from the Studio Revital site to its managers (runs on GitHub Actions)",
+  "scripts": { "send": "node send.mjs" },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "nodemailer": "^6.9.16"
+  }
+}

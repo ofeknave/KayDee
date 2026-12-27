@@ -3,11 +3,13 @@
    posts/{id}          הודעה לציבור
    settings/studio     פרטי הסטודיו
    registrations/{id}  בקשת הרשמה; אחרי אישור — תלמיד/ה בשיעור (רק הניהול רואה)
-   attendance/{classId_date}  מי נכח */
+   attendance/{classId_date}  מי נכח
+   leads/{id}          פנייה של מי שרוצה אתר (רק הניהול רואה). mailedAt = מתי נשלחה במייל, או null
+   private/leads       המייל שמקבל את הפניות (רק הניהול רואה; settings גלוי לכולם) */
 (function () {
   'use strict';
-  const PUBLIC = ['classes', 'posts', 'settings'], PRIVATE = ['registrations', 'attendance'];
-  const state = { demo: !window.FIREBASE_CONFIG, ready: false, admin: false, signedIn: false, error: '', classes: [], posts: [], settings: [], registrations: [], attendance: [] };
+  const PUBLIC = ['classes', 'posts', 'settings'], PRIVATE = ['registrations', 'attendance', 'leads', 'private'];
+  const state = { demo: !window.FIREBASE_CONFIG, ready: false, admin: false, signedIn: false, error: '', classes: [], posts: [], settings: [], registrations: [], attendance: [], leads: [], private: [] };
   const subs = new Set();
   const emit = () => subs.forEach((f) => f(state));
   const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('');
@@ -93,6 +95,9 @@
     login: (...a) => login(...a), logout: () => logout(),
     subscribe: (f) => subs.add(f),
     register: (r) => write([['set', 'registrations/' + rid(), Object.assign({}, r, { status: 'pending', createdAt: Date.now() })]]),
+    addLead: (l) => write([['set', 'leads/' + rid(), Object.assign({}, l, { createdAt: Date.now(), mailedAt: null })]]),
+    // שתי הכתיבות יחד: אם הכללים ב־Firebase לא עודכנו, גם הכפתור באתר לא יופיע
+    saveCredit: (credit, leadsMail) => write([['set', 'settings/credit', credit]].concat(leadsMail === null ? [] : [['set', 'private/leads', { email: leadsMail }]])),
     approve: (reg) => {
       const next = Object.assign({}, reg, { status: 'approved' });
       return write([['set', 'registrations/' + reg.id, body(next)]].concat(recount(state.registrations.map((r) => (r.id === reg.id ? next : r)), [reg.classId])));
