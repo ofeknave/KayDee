@@ -30,5 +30,20 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/classes/$(request.resource.data.classId));
     }
     match /attendance/{id} { allow read, write: if isAdmin(); }
+
+    // פנייה של מי שרוצה אתר: כל מבקר/ת שולח/ת, רק הניהול קורא ומוחק
+    match /leads/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['name', 'phone', 'email', 'note', 'createdAt', 'mailedAt'])
+        && text(request.resource.data.name, 1, 60)
+        && text(request.resource.data.phone, 0, 20)
+        && text(request.resource.data.email, 0, 120)
+        && (request.resource.data.phone.size() > 0 || request.resource.data.email.size() > 0)
+        && text(request.resource.data.note, 0, 500)
+        && request.resource.data.createdAt is number
+        && request.resource.data.mailedAt == null;
+    }
+    // המייל שמקבל את הפניות: רק הניהול
+    match /private/{id} { allow read, write: if isAdmin(); }
   }
 }
