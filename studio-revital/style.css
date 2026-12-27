@@ -63,7 +63,10 @@ input,select,textarea{width:100%;min-height:46px;padding:8px 12px;border:1.5px s
 .contact{background:var(--panel)}.contact h2{margin-bottom:20px}
 #contactBox{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px;font-size:19px}
 #contactBox p{white-space:pre-line}
-footer{display:flex;padding-bottom:84px!important;justify-content:space-between;align-items:center;background:#000;color:var(--ink);padding:16px max(5vw,16px)}footer a{padding:10px 0}
+footer{display:flex;flex-wrap:wrap;gap:6px 24px;padding-bottom:84px!important;justify-content:space-between;align-items:center;background:#000;color:var(--ink);padding:16px max(5vw,16px)}footer a{padding:10px 0}
+#credit{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:2px 18px;align-items:center;justify-content:center;padding-bottom:12px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+#credit a{color:var(--gold);font-weight:700}
+.way{display:grid;grid-template-columns:122px minmax(0,1fr) 46px;gap:8px;align-items:end}.way button{padding:0;height:46px}
 .empty{padding:28px;background:var(--tint);border-radius:14px;grid-column:1/-1}
 dialog{width:min(540px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:20px;padding:24px;background:var(--panel);color:var(--ink);overflow:auto}
 dialog::backdrop{background:#000000c0}

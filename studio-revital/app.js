@@ -92,6 +92,39 @@
       dlg.close(); toast('ההודעה באתר');
     });
   }
+  // ---------- שורת "רוצים אתר?" בתחתית: מי בנה, ואיך יוצרים קשר
+  // כל סוג: שם, בדיקת תקינות, הודעת שגיאה, קישור
+  const WAYS = {
+    whatsapp: ['וואטסאפ', okPhone, 'מספר הוואטסאפ לא תקין.', (v) => wa(v, 'היי, ראיתי את האתר של סטודיו רויטל ואשמח לאתר משלי')],
+    phone: ['טלפון', okPhone, 'מספר הטלפון לא תקין.', (v) => 'tel:' + v.replace(/[^\d+]/g, '')],
+    email: ['מייל', (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'כתובת המייל לא תקינה.', (v) => 'mailto:' + v],
+    instagram: ['אינסטגרם', (v) => /^[\w.]+$/.test(v), 'באינסטגרם כותבים רק שם משתמש, בלי קישור.', (v) => 'https://instagram.com/' + v],
+    tiktok: ['טיקטוק', (v) => /^[\w.]+$/.test(v), 'בטיקטוק כותבים רק שם משתמש, בלי קישור.', (v) => 'https://www.tiktok.com/@' + v],
+    link: ['אתר', (v) => /^https:\/\/[^\s]+\.[^\s]+$/.test(v), 'קישור לאתר מתחיל ב־https://', (v) => v],
+  };
+  const credit = () => Object.assign({ name: '', ways: [] }, st.settings.find((x) => x.id === 'credit'));
+  const ways = () => credit().ways.filter((w) => WAYS[w.type] && WAYS[w.type][1](w.value));
+  let wayId = 0;
+  const wayRow = (w) => { const n = ++wayId; return `<div class="way"><label>סוג<select id="w-type-${n}">${Object.keys(WAYS).map((k) => `<option value="${k}" ${k === w.type ? 'selected' : ''}>${WAYS[k][0]}</option>`).join('')}</select></label><label>פרטים<input id="w-value-${n}" dir="ltr" maxlength="120" value="${esc(w.value)}"></label><button type="button" data-act="delWay" aria-label="הסרת דרך הקשר">✕</button></div>`; };
+  function openCredit() {
+    const c = credit();
+    form('שורת "רוצים אתר?"', `<p class="note">מופיעה בתחתית האתר, גלויה לכולם, ורק אם יש לפחות דרך קשר אחת.</p>${field('למי לפנות', 'name', c.name, 'maxlength="60"')}
+      <div id="wayRows" style="display:grid;gap:12px">${(c.ways.length ? c.ways : [{ type: 'whatsapp', value: '' }]).map(wayRow).join('')}</div>
+      <button type="button" data-act="addWay" style="justify-self:start">הוספת דרך קשר</button>`, 'שמירה', async (v) => {
+      const list = [...dlg.querySelectorAll('.way')].map((r) => ({ type: r.querySelector('select').value, value: r.querySelector('input').value.trim() })).filter((w) => w.value);
+      list.forEach((w) => { if (w.type === 'instagram' || w.type === 'tiktok') w.value = w.value.replace(/^@/, ''); });
+      const bad = list.find((w) => !WAYS[w.type][1](w.value));
+      if (bad) return WAYS[bad.type][2];
+      await S.save('settings', 'credit', { name: v.name.trim(), ways: list });
+      dlg.close(); toast(list.length ? 'השורה מופיעה בתחתית האתר' : 'השורה הוסרה מהאתר');
+    });
+  }
+  function renderCredit() {
+    const c = credit(), list = ways();
+    $('credit').hidden = !list.length;
+    $('credit').innerHTML = `<span>רוצים אתר לעסק או לעצמכם? ${c.name ? 'דברו עם ' + esc(c.name) : 'דברו איתנו'}</span>` + list.map((w) => `<a href="${esc(WAYS[w.type][3](w.value))}" ${/^(phone|email)$/.test(w.type) ? '' : 'target="_blank" rel="noopener"'} aria-label="${esc(WAYS[w.type][0] + ' ' + w.value)}">${w.type === 'phone' || w.type === 'email' ? `<bdi dir="ltr">${esc(w.value)}</bdi>` : WAYS[w.type][0]}</a>`).join('');
+  }
+
   function openSettings() {
     const i = info();
     form('פרטי הסטודיו', field('טלפון / וואטסאפ', 'phone', i.phone, 'type="tel" dir="ltr" maxlength="20"') + field('כתובת', 'address', i.address, 'maxlength="120"')
@@ -162,7 +195,7 @@
     }],
     classes: ['שיעורים', () => `<div class="row" style="margin-bottom:16px">${btn('newClass', '', 'שיעור חדש', 'main')}${st.classes.length ? '' : btn('sample', '', 'טעינת מערכת לדוגמה')}</div>` + classes().map((k) => `<div class="item"><div><h3>${esc(k.name)}</h3><p>${esc(when(k))}, ${esc(ages(k))}${k.teacher ? ', ' + esc(k.teacher) : ''}</p><p class="note">${k.taken || 0} מתוך ${esc(k.capacity)} מקומות תפוסים</p></div><div class="row">${btn('editClass', k.id, 'עריכה')}${btn('delClass', k.id, 'מחיקה')}</div></div>`).join('')],
     posts: ['הודעות', () => btn('newPost', '', 'הודעה חדשה', 'main') + '<div style="margin-top:16px">' + (st.posts.slice().sort((a, b) => b.createdAt - a.createdAt).map((p) => `<div class="item"><div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div><div class="row">${btn('editPost', p.id, 'עריכה')}${btn('delPost', p.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">שלוש ההודעות האחרונות מוצגות בראש האתר.</p>') + '</div>'],
-    settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת', i.address], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main'); }],
+    settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת', i.address], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main') + `<div class="item" style="margin-top:28px"><div><h3>שורת "רוצים אתר?" בתחתית האתר</h3><p>${ways().length ? esc([credit().name, ...ways().map((w) => WAYS[w.type][0] + ': ' + w.value)].filter(Boolean).join(', ')) : 'עוד אין דרכי קשר, ולכן השורה לא מופיעה'}</p></div><div class="row">${btn('credit', '', 'עריכה והוספת דרכי קשר')}</div></div>`; }],
   };
   function renderManage() {
     const m = $('manage');
@@ -195,9 +228,11 @@
     sample: () => run(S.loadSample(), 'המערכת לדוגמה נטענה'),
     newPost: () => openPost(), editPost: (id) => openPost(byId('posts', id)),
     delPost: (id) => ask('מחיקת הודעה', byId('posts', id).title, 'מחיקה', () => S.remove('posts', id)),
-    settings: openSettings,
+    settings: openSettings, credit: openCredit,
+    delWay: (id, b) => b.closest('.way').remove(),
+    addWay: () => { $('wayRows').insertAdjacentHTML('beforeend', wayRow({ type: 'phone', value: '' })); $('wayRows').lastElementChild.querySelector('select').focus(); },
   };
-  document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) ACTS[b.dataset.act](b.dataset.id); });
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) ACTS[b.dataset.act](b.dataset.id, b); });
   $('fStyle').onchange = renderWeek; $('fAge').oninput = renderWeek;
   $('manage').addEventListener('change', (e) => {
     const t = e.target;
@@ -247,7 +282,7 @@
     $('site').hidden = m; $('manage').hidden = !m;
     if (m) { renderManage(); scrollTo(0, 0); } else if (was) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
   }
-  S.subscribe(() => { renderSite(); if (!$('manage').hidden) renderManage(); });
+  S.subscribe(() => { renderSite(); renderCredit(); if (!$('manage').hidden) renderManage(); });
   addEventListener('hashchange', route);
   renderSite(); route(); S.start();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
