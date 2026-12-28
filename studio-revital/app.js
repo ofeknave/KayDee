@@ -13,13 +13,20 @@
   let tab = 'requests', attClass = '', attDate = '';
 
   const info = () => st.settings.find((x) => x.id === 'studio') || {};
-  const classes = () => st.classes.slice().sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
+  const general = () => st.classes.find((k) => k.general);
+  const open = () => { const g = general(); return g && g.open ? g : null; };
+  const classes = () => st.classes.filter((k) => !k.general).sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
   const ages = (k) => (k.ageMax >= 99 ? `גיל ${k.ageMin} ומעלה` : `גילי ${k.ageMin} עד ${k.ageMax}`);
   const mins = (t) => { const [h, m] = t.split(':'); return h * 60 + +m; };
   const endTime = (k) => { const e = (mins(k.time) + k.minutes) % 1440; return String(Math.floor(e / 60)).padStart(2, '0') + ':' + String(e % 60).padStart(2, '0'); };
   const left = (k) => Math.max(0, k.capacity - (k.taken || 0));
   const when = (k) => `יום ${DAYS[k.day]} בשעה ${k.time}`;
-  const className = (r) => { const k = st.classes.find((x) => x.id === r.classId); return k ? `${k.name}, ${when(k)}` : r.className; };
+  const className = (r) => {
+    const k = st.classes.find((x) => x.id === r.classId);
+    if (r.classId !== 'studio') return k ? `${k.name}, ${when(k)}` : r.className;
+    const list = classes().filter((x) => (r.classIds || []).includes(x.id)).map((x) => `${x.name} (${DAYS[x.day]} ${x.time})`);
+    return 'הרשמה לסטודיו' + (r.status === 'approved' ? ': ' + (list.join(', ') || 'עוד לא שובץ לשיעורים') : '');
+  };
   const wa = (phone, text) => 'https://wa.me/972' + phone.replace(/\D/g, '').replace(/^(972|0)/, '') + (text ? '?text=' + encodeURIComponent(text) : '');
   const okPhone = (p) => /^(0|972)\d{8,9}$/.test(p.replace(/\D/g, ''));
   const localDate = (d) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
@@ -48,22 +55,31 @@
   const field = (label, name, val, attrs = '') => `<label>${label}<input id="f-${name}" name="${name}" value="${esc(val)}" ${attrs}></label>`;
   const area = (label, name, val, max = 500) => `<label>${label}<textarea id="f-${name}" name="${name}" rows="3" maxlength="${max}">${esc(val)}</textarea></label>`;
 
-  function openRegister(k) {
-    form(k.name, `<p>${esc(when(k))}, ${esc(ages(k))}</p>
+  function openInfo(k) {
+    const n = left(k), g = open();
+    const rows = [['מתי', `יום ${DAYS[k.day]}, ${k.time} עד ${endTime(k)}`], ['גילים', ages(k)], ['סגנון', k.style], ['רמה', k.level], ['מורה', k.teacher]].filter((r) => r[1]);
+    dlg.innerHTML = `<h2>${esc(k.name)}</h2><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
+      ${k.signup ? `<p>${!n ? 'השיעור מלא.' : 'לשיעור הזה נרשמים בנפרד.' + (n === 1 ? ' נשאר מקום אחד.' : n <= 3 ? ` נשארו ${n} מקומות.` : '')}</p>` : ''}
+      <div class="row" style="margin-top:18px">${k.signup ? (n ? `<button class="main" data-act="register" data-id="${esc(k.id)}">הרשמה לשיעור</button>` : '') : g ? `<button class="main" data-act="join" data-id="${esc(k.id)}">הרשמה לסטודיו</button>` : ''}<button data-act="close">סגירה</button></div>`;
+    if (!dlg.open) dlg.showModal();
+  }
+  // k = שיעור עם הרשמה נפרדת, או ההרשמה הכללית לסטודיו. about = השיעור שממנו הגיעו להרשמה הכללית
+  function openRegister(k, about) {
+    form(k.name, `<p>${k.general ? 'נרשמים לסטודיו, ואנחנו נחזור אליכם כדי להתאים שיעורים.' : `${esc(when(k))}, ${esc(ages(k))}`}</p>
       <label>סוג ההרשמה<select id="f-kind" name="kind"><option value="trial">שיעור ניסיון</option><option value="regular">הרשמה קבועה</option></select></label>
       <div class="two">${field('שם הרוקד/ת', 'studentName', '', 'required maxlength="60" autocomplete="name"')}${field('גיל', 'age', '', 'type="number" inputmode="numeric" min="2" max="99" required')}</div>
       ${field('שם הורה (עד גיל 18)', 'contactName', '', 'maxlength="60"')}
       ${field('טלפון', 'phone', '', 'type="tel" required maxlength="20" autocomplete="tel" dir="ltr"')}
-      ${area('הערה (לא חובה)', 'note', '')}`, 'שליחת בקשה', async (v) => {
+      ${area(k.general ? 'שיעורים שמעניינים אתכם, או הערה (לא חובה)' : 'הערה (לא חובה)', 'note', about ? `${about.name}, ${when(about)}` : '')}`, 'שליחת בקשה', async (v) => {
       v.studentName = v.studentName.trim(); v.contactName = v.contactName.trim(); v.age = +v.age;
       if (!v.studentName) return 'חסר שם.';
       if (!okPhone(v.phone)) return 'מספר הטלפון לא תקין.';
       if (v.age < 18 && !v.contactName) return 'עד גיל 18 צריך גם שם הורה.';
-      if (v.age < k.ageMin || v.age > k.ageMax) return `השיעור מיועד ל${ages(k)}. אפשר לסנן את המערכת לפי גיל.`;
+      if (!k.general && (v.age < k.ageMin || v.age > k.ageMax)) return `השיעור מיועד ל${ages(k)}. אפשר לסנן את המערכת לפי גיל.`;
       await S.register(Object.assign(v, { classId: k.id, className: k.name }));
-      const p = info().phone, text = `שלום, שלחתי בקשה: ${v.kind === 'trial' ? 'שיעור ניסיון' : 'הרשמה'} ל${k.name}, ${when(k)}. שם: ${v.studentName}`;
+      const p = info().phone, text = `שלום, שלחתי בקשה: ${v.kind === 'trial' ? 'שיעור ניסיון' : 'הרשמה'} ${k.general ? 'לסטודיו' : `ל${k.name}, ${when(k)}`}. שם: ${v.studentName}`;
       dlg.innerHTML = `<h2>${st.demo ? 'הבקשה נשמרה בהדגמה' : 'הבקשה נשלחה'}</h2>
-        <p>${st.demo ? 'זו גרסת הדגמה, ולכן הבקשה לא הגיעה לסטודיו. היא מופיעה באזור הניהול בדפדפן הזה.' : 'המקום יישמר אחרי אישור של הסטודיו.'}</p>
+        <p>${st.demo ? 'זו גרסת הדגמה, ולכן הבקשה לא הגיעה לסטודיו. היא מופיעה באזור הניהול בדפדפן הזה.' : k.general ? 'הסטודיו יחזור אליכם להמשך ההרשמה.' : 'המקום יישמר אחרי אישור של הסטודיו.'}</p>
         <div class="row" style="margin-top:18px">${p ? `<a class="btn" target="_blank" rel="noopener" href="${esc(wa(p, text))}">שליחה גם בוואטסאפ</a>` : ''}<button data-act="close">סגירה</button></div>`;
     });
   }
@@ -76,14 +92,26 @@
       <div class="two"><label>יום<select id="f-day" name="day">${DAYS.map((d, i) => `<option value="${i}" ${i === x.day ? 'selected' : ''}>${d}</option>`).join('')}</select></label>${field('שעת התחלה', 'time', x.time, 'type="time" required')}</div>
       <div class="two">${field('משך בדקות', 'minutes', x.minutes, 'type="number" min="10" max="300" required')}${field('מספר מקומות', 'capacity', x.capacity, 'type="number" min="1" max="200" required')}</div>
       <div class="two">${field('מגיל', 'ageMin', x.ageMin, 'type="number" min="2" max="99" required')}${field('עד גיל (99 = ומעלה)', 'ageMax', x.ageMax, 'type="number" min="2" max="99" required')}</div>
-      ${field('רמה', 'level', x.level, 'maxlength="40"')}`, 'שמירה', async (v) => {
+      ${field('רמה', 'level', x.level, 'maxlength="40"')}
+      <label class="check"><input type="checkbox" id="f-signup" name="signup" ${x.signup ? 'checked' : ''}><span>הרשמה נפרדת לשיעור הזה<small>כשזה כבוי, נרשמים לסטודיו בכללי.</small></span></label>`, 'שמירה', async (v) => {
       ['day', 'minutes', 'capacity', 'ageMin', 'ageMax'].forEach((n) => { v[n] = +v[n]; });
+      v.signup = v.signup === 'on';
       v.name = v.name.trim(); v.style = v.style.trim();
       if (!v.name || !v.style) return 'חסרים שם או סגנון.';
       if (v.ageMin > v.ageMax) return 'טווח הגילים הפוך.';
       const now = k && st.classes.find((c) => c.id === k.id);
       await S.save('classes', k && k.id, Object.assign(v, { taken: now ? now.taken || 0 : 0 }));
       dlg.close(); toast('השיעור נשמר');
+    });
+  }
+  // הרשמה כללית: בוחרים לאילו שיעורים התלמיד/ה מגיע/ה, וכך הוא/היא מופיע/ה בנוכחות
+  function openAssign(r) {
+    const cur = r.classIds || [], pending = r.status === 'pending';
+    form(r.studentName, `<p>גיל ${esc(r.age)}${r.note ? ', ' + esc(r.note) : ''}</p><div>${classes().map((k) => `<label class="check"><input type="checkbox" name="cls" value="${esc(k.id)}" id="c-${esc(k.id)}" ${cur.includes(k.id) ? 'checked' : ''}><span>${esc(k.name)}<small>${esc(when(k))}, ${esc(ages(k))}, ${left(k)} מקומות פנויים</small></span></label>`).join('') || '<p class="note">עוד אין שיעורים במערכת. אפשר לאשר עכשיו ולשבץ אחר כך.</p>'}</div>`, pending ? 'אישור ושמירה' : 'שמירה', async () => {
+      const now = byId('registrations', r.id);
+      if (!now) return 'ההרשמה כבר נמחקה.';
+      await S.approve(now, [...dlg.querySelectorAll('[name=cls]:checked')].map((c) => c.value));
+      dlg.close(); toast(pending ? 'אושר ונוסף לתלמידים' : 'השיבוץ נשמר');
     });
   }
   function openPost(p) {
@@ -166,28 +194,74 @@
   }
 
   // ---------- האתר
+  // לוח שבועי: ציר שעות מימין, עמודה לכל יום. רצף שעות ריק בכל הימים מצטמצם לפס דק.
+  const HOUR = 84, GAP = 34;
+  function hourRows(list) {
+    const used = new Set();
+    list.forEach((k) => { for (let h = Math.floor(mins(k.time) / 60); h * 60 < Math.min(1440, mins(k.time) + k.minutes); h++) used.add(h); });
+    const first = Math.min(...used), last = Math.max(...used), rows = [];
+    let y = 0;
+    for (let h = first; h <= last; h++) {
+      let end = h + 1;
+      if (!used.has(h)) while (!used.has(end)) end++;
+      const size = used.has(h) ? HOUR : end - h > 1 ? GAP : HOUR;
+      rows.push({ from: h, to: end, y, size, gap: size === GAP });
+      y += size; h = end - 1;
+    }
+    return { rows, height: y, at: (m) => { const r = rows.find((x) => m < x.to * 60) || rows[rows.length - 1]; return r.y + Math.min(1, (m - r.from * 60) / ((r.to - r.from) * 60)) * r.size; } };
+  }
+  // שיעורים חופפים באותו יום מוצגים זה לצד זה
+  function lanes(day) {
+    const out = [];
+    let group = [], ends = [], until = -1;
+    const flush = () => { group.forEach((g) => { g.of = ends.length; }); out.push(...group); group = []; ends = []; };
+    day.forEach((k) => {
+      const s = mins(k.time), e = s + Math.max(30, k.minutes);
+      if (s >= until) flush();
+      let i = ends.findIndex((x) => x <= s); if (i < 0) i = ends.length;
+      ends[i] = e; until = Math.max(until, e); group.push({ k, i });
+    });
+    flush();
+    return out;
+  }
+  let scrolled = false;
   function renderWeek() {
-    const style = $('fStyle').value, age = +$('fAge').value;
-    const list = classes().filter((k) => (!style || k.style === style) && (!age || (age >= k.ageMin && age <= k.ageMax)));
-    $('week').innerHTML = DAYS.map((d, i) => {
-      const day = list.filter((k) => k.day === i);
-      return day.length ? `<div class="day"><h3>יום ${d}</h3>${day.map((k) => {
-        const n = left(k);
-        return `<button class="cls" data-act="register" data-id="${esc(k.id)}" ${n ? '' : 'disabled'}><time>${esc(k.time)}</time><b>${esc(k.name)}</b><small>${esc(k.style)}, ${esc(ages(k))}</small><small>${esc([k.level, k.teacher, 'עד ' + endTime(k)].filter(Boolean).join(', '))}</small><em>${!n ? 'השיעור מלא' : n === 1 ? 'נשאר מקום אחד' : n <= 3 ? `נשארו ${n} מקומות` : 'להרשמה'}</em></button>`;
-      }).join('')}</div>` : '';
-    }).join('') || `<p class="empty">${st.error ? esc(st.error) : !st.ready ? 'המערכת נטענת…' : st.classes.length ? 'אין שיעור שמתאים לסינון. נסו סגנון או גיל אחר.' : 'מערכת השעות תעלה בקרוב.'}</p>`;
+    const style = $('fStyle').value, age = +$('fAge').value, all = classes();
+    const list = all.filter((k) => (!style || k.style === style) && (!age || (age >= k.ageMin && age <= k.ageMax)));
+    $('weekNote').hidden = !list.some((k) => k.signup);
+    if (!list.length) { $('week').innerHTML = `<p class="empty">${st.error ? esc(st.error) : !st.ready ? 'המערכת נטענת…' : all.length ? 'אין שיעור שמתאים לסינון. נסו סגנון או גיל אחר.' : 'מערכת השעות תעלה בקרוב.'}</p>`; return; }
+    const t = hourRows(list), today = new Date().getDay(), days = DAYS.map((d, i) => i).filter((i) => i < 6 || all.some((k) => k.day === 6));
+    const pad = (h) => String(h).padStart(2, '0') + ':00';
+    const old = $('week').querySelector('.cal'), x = old ? old.scrollLeft : 0;
+    $('week').innerHTML = `<div class="cal" tabindex="0" role="region" aria-label="לוח שיעורים שבועי"><div class="grid" style="--days:${days.length};--h:${t.height}px">
+      <div class="corner"></div>${days.map((i) => `<h3 class="${i === today ? 'today' : ''}">${DAYS[i]}${i === today ? '<small>היום</small>' : ''}</h3>`).join('')}
+      <div class="hours">${t.rows.map((r) => `<span style="top:${r.y}px">${r.gap ? '' : pad(r.from)}</span>`).join('')}</div>
+      ${days.map((i) => `<div class="col ${i === today ? 'today' : ''}">${t.rows.map((r) => `<i class="${r.gap ? 'gap' : ''}" style="top:${r.y}px;height:${r.size}px"></i>`).join('')}${lanes(list.filter((k) => k.day === i)).map(({ k, i: n, of }) => {
+        const y = t.at(mins(k.time)), h = Math.max(42, t.at(Math.min(1440, mins(k.time) + k.minutes)) - y);
+        return `<button class="ev ${k.signup ? 'own' : ''}" data-act="info" data-id="${esc(k.id)}" style="top:${y}px;height:${h - 3}px;inset-inline-start:${(n / of) * 100}%;width:calc(${100 / of}% - 4px)" aria-label="${esc(`${k.name}, ${when(k)} עד ${endTime(k)}, ${ages(k)}`)}"><b>${esc(k.name)}</b><span dir="ltr">${esc(k.time)}–${esc(endTime(k))}</span>${h >= 80 ? `<span>${esc(ages(k))}</span>` : ''}${k.signup && !left(k) ? '<span>מלא</span>' : ''}</button>`;
+      }).join('')}</div>`).join('')}
+    </div></div>`;
+    const cal = $('week').firstElementChild;
+    if (scrolled) cal.scrollLeft = x;
+    else { // בטלפון הלוח נפתח על היום הנוכחי
+      const h = cal.querySelector('h3.today');
+      if (h) cal.scrollLeft -= cal.getBoundingClientRect().right - cal.querySelector('.corner').offsetWidth - h.getBoundingClientRect().right;
+      scrolled = true;
+    }
   }
   function renderSite() {
     const i = info(), all = classes(), styles = [...new Set(all.map((k) => k.style))];
     $('demo').hidden = !st.demo;
     $('about').textContent = i.about || ABOUT;
     const now = new Date(), t = now.getDay() * 1440 + now.getHours() * 60 + now.getMinutes();
-    const nx = all.filter(left).map((k) => ({ k, w: (k.day * 1440 + mins(k.time) - t + 10080) % 10080 })).sort((a, b) => a.w - b.w)[0];
+    const nx = all.map((k) => ({ k, w: (k.day * 1440 + mins(k.time) - t + 10080) % 10080 })).sort((a, b) => a.w - b.w)[0];
     $('next').innerHTML = nx ? `השיעור הקרוב <b>${esc(nx.k.name)}, ${esc(when(nx.k))}</b>` : '';
     const cur = $('fStyle').value;
     $('fStyle').innerHTML = '<option value="">כל הסגנונות</option>' + styles.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
     if (styles.includes(cur)) $('fStyle').value = cur;
     renderWeek();
+    document.querySelectorAll('.join').forEach((b) => { b.hidden = !open(); });
+    $('toWeek').classList.toggle('ghost', !!open());
     $('styles').hidden = !styles.length;
     $('styleList').innerHTML = styles.map((s) => { const n = all.filter((k) => k.style === s).length; return `<button data-act="style" data-id="${esc(s)}"><strong>${esc(s)}</strong><span>${esc(STYLE_TEXT[s] || '')}</span><span>${n === 1 ? 'שיעור אחד בשבוע' : n + ' שיעורים בשבוע'}</span></button>`; }).join('');
     $('posts').hidden = !st.posts.length;
@@ -205,23 +279,23 @@
   const person = (r) => `<h3>${esc(r.studentName)}, גיל ${esc(r.age)}</h3><p>${esc(className(r))}</p><p class="note">${r.kind === 'trial' ? 'שיעור ניסיון' : 'הרשמה קבועה'}${r.contactName ? ', הורה: ' + esc(r.contactName) : ''}, <span dir="ltr">${esc(r.phone)}</span></p>${r.note ? `<p>${esc(r.note)}</p>` : ''}`;
   const TABS = {
     requests: ['בקשות', () => st.registrations.filter((r) => r.status === 'pending').sort((a, b) => a.createdAt - b.createdAt).map((r) => {
-      const k = st.classes.find((x) => x.id === r.classId), full = k && !left(k);
-      return `<div class="item"><div>${person(r)}${full ? '<p class="err">השיעור כבר מלא</p>' : ''}</div><div class="row">${btn('approve', r.id, full ? 'אישור מעל המכסה' : 'אישור', 'main')}<a class="btn" style="background:none;color:inherit;border-color:currentColor" target="_blank" rel="noopener" href="${esc(wa(r.phone))}">וואטסאפ</a>${btn('delReg', r.id, 'דחייה')}</div></div>`;
+      const k = st.classes.find((x) => x.id === r.classId), full = k && !k.general && !left(k);
+      return `<div class="item"><div>${person(r)}${full ? '<p class="err">השיעור כבר מלא</p>' : ''}</div><div class="row">${btn('approve', r.id, r.classId === 'studio' ? 'אישור ושיבוץ' : full ? 'אישור מעל המכסה' : 'אישור', 'main')}<a class="btn" style="background:none;color:inherit;border-color:currentColor" target="_blank" rel="noopener" href="${esc(wa(r.phone))}">וואטסאפ</a>${btn('delReg', r.id, 'דחייה')}</div></div>`;
     }).join('') || '<p class="empty">אין בקשות שמחכות לאישור.</p>'],
-    students: ['תלמידים', () => st.registrations.filter((r) => r.status === 'approved').sort((a, b) => a.studentName.localeCompare(b.studentName, 'he')).map((r) => `<div class="item"><div>${person(r)}</div><div class="row">${btn('delReg', r.id, 'הסרה')}</div></div>`).join('') || '<p class="empty">עוד אין תלמידים. אחרי שמאשרים בקשה, התלמיד/ה מופיע/ה כאן.</p>'],
+    students: ['תלמידים', () => st.registrations.filter((r) => r.status === 'approved').sort((a, b) => a.studentName.localeCompare(b.studentName, 'he')).map((r) => `<div class="item"><div>${person(r)}</div><div class="row">${r.classId === 'studio' ? btn('assign', r.id, 'שיבוץ לשיעורים') : ''}${btn('delReg', r.id, 'הסרה')}</div></div>`).join('') || '<p class="empty">עוד אין תלמידים. אחרי שמאשרים בקשה, התלמיד/ה מופיע/ה כאן.</p>'],
     attendance: ['נוכחות', () => {
       const all = classes(), k = all.find((x) => x.id === attClass) || all.find((x) => x.day === new Date().getDay()) || all[0];
       if (!k) return '<p class="empty">קודם מוסיפים שיעור.</p>';
       if (attClass !== k.id) { attClass = k.id; attDate = ''; }
       attDate = attDate || lastDate(k.day);
-      const people = st.registrations.filter((r) => r.classId === k.id && r.status === 'approved');
+      const people = st.registrations.filter((r) => S.inClass(r, k.id) && r.status === 'approved');
       const present = (st.attendance.find((a) => a.id === k.id + '_' + attDate) || {}).present || [];
       return `<div class="two"><label>שיעור<select id="attClass">${all.map((x) => `<option value="${esc(x.id)}" ${x.id === k.id ? 'selected' : ''}>${esc(x.name)}, ${esc(when(x))}</option>`).join('')}</select></label><label>תאריך<input id="attDate" type="date" value="${esc(attDate)}"></label></div>
         <h3 style="margin-block:20px 8px">נכחו ${people.filter((r) => present.includes(r.id)).length} מתוך ${people.length}</h3>
         ${people.map((r) => `<label class="check"><input type="checkbox" id="p-${esc(r.id)}" data-present="${esc(r.id)}" ${present.includes(r.id) ? 'checked' : ''}>${esc(r.studentName)}</label>`).join('') || '<p class="empty">אין תלמידים מאושרים בשיעור הזה.</p>'}`;
     }],
     leads: ['פניות', () => st.leads.slice().sort((a, b) => b.createdAt - a.createdAt).map((l) => `<div class="item"><div><h3>${esc(l.name)}</h3><p>${[l.phone, l.email].filter(Boolean).map((x) => `<bdi dir="ltr">${esc(x)}</bdi>`).join(', ')}</p>${l.note ? `<p>${esc(l.note)}</p>` : ''}<p class="note">${new Date(l.createdAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}${l.mailedAt ? ', נשלח במייל' : ''}</p></div><div class="row">${l.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(wa(l.phone))}">וואטסאפ</a>` : ''}${l.email ? `<a class="btn" href="mailto:${esc(encodeURIComponent(l.email))}">מייל</a>` : ''}${btn('delLead', l.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">עוד אין פניות של אנשים שרוצים אתר.</p>'],
-    classes: ['שיעורים', () => `<div class="row" style="margin-bottom:16px">${btn('newClass', '', 'שיעור חדש', 'main')}${st.classes.length ? '' : btn('sample', '', 'טעינת מערכת לדוגמה')}</div>` + classes().map((k) => `<div class="item"><div><h3>${esc(k.name)}</h3><p>${esc(when(k))}, ${esc(ages(k))}${k.teacher ? ', ' + esc(k.teacher) : ''}</p><p class="note">${k.taken || 0} מתוך ${esc(k.capacity)} מקומות תפוסים</p></div><div class="row">${btn('editClass', k.id, 'עריכה')}${btn('delClass', k.id, 'מחיקה')}</div></div>`).join('')],
+    classes: ['שיעורים', () => `<div class="row" style="margin-bottom:16px">${btn('newClass', '', 'שיעור חדש', 'main')}${classes().length ? '' : btn('sample', '', 'טעינת מערכת לדוגמה')}</div>${general() ? `<div class="item"><div><h3>הרשמה כללית לסטודיו</h3><p class="note">${open() ? 'פתוחה: כפתור ההרשמה מופיע באתר' : 'סגורה: אי אפשר להירשם לסטודיו דרך האתר'}</p></div>${btn('toggleGeneral', '', open() ? 'סגירת ההרשמה' : 'פתיחת ההרשמה')}</div>` : ''}` + classes().map((k) => `<div class="item"><div><h3>${esc(k.name)}</h3><p>${esc(when(k))}, ${esc(ages(k))}${k.teacher ? ', ' + esc(k.teacher) : ''}</p><p class="note">${k.taken || 0} מתוך ${esc(k.capacity)} מקומות תפוסים${k.signup ? ', הרשמה נפרדת' : ''}</p></div><div class="row">${btn('editClass', k.id, 'עריכה')}${btn('delClass', k.id, 'מחיקה')}</div></div>`).join('')],
     posts: ['הודעות', () => btn('newPost', '', 'הודעה חדשה', 'main') + '<div style="margin-top:16px">' + (st.posts.slice().sort((a, b) => b.createdAt - a.createdAt).map((p) => `<div class="item"><div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div><div class="row">${btn('editPost', p.id, 'עריכה')}${btn('delPost', p.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">שלוש ההודעות האחרונות מוצגות בראש האתר.</p>') + '</div>'],
     settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת', i.address], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main') + `<div class="item" style="margin-top:28px"><div><h3>שורת "רוצים אתר?" בתחתית האתר</h3><p>${ways().length ? esc([credit().name, ...ways().map((w) => WAYS[w.type][0] + (w.type === 'leads' ? (leadsMail() ? ' (פניות נשלחות אל ' + leadsMail() + ')' : ' (בלי מייל)') : ': ' + w.value))].filter(Boolean).join(', ')) : 'עוד אין דרכי קשר, ולכן השורה לא מופיעה'}</p></div><div class="row">${btn('credit', '', 'עריכה והוספת דרכי קשר')}</div></div>`; }],
   };
@@ -241,15 +315,19 @@
   const byId = (col, id) => st[col].find((x) => x.id === id);
   const ACTS = {
     close: () => dlg.close(),
+    info: (id) => openInfo(byId('classes', id)),
     register: (id) => openRegister(byId('classes', id)),
+    join: (id) => { if (open()) openRegister(open(), id && byId('classes', id)); },
     style: (id) => { $('fStyle').value = id; $('fAge').value = ''; renderWeek(); $('schedule').scrollIntoView(); },
     demoLogin: () => S.login(), logout: () => run(S.logout()),
     tab: (id) => { tab = id; renderManage(); },
-    approve: (id) => run(S.approve(byId('registrations', id)), 'אושר ונוסף לשיעור'),
+    approve: (id) => { const r = byId('registrations', id); if (r.classId === 'studio') openAssign(r); else run(S.approve(r), 'אושר ונוסף לשיעור'); },
+    assign: (id) => openAssign(byId('registrations', id)),
+    toggleGeneral: () => { const g = general(); run(S.save('classes', g.id, Object.assign(S.body(g), { open: !g.open })), g.open ? 'ההרשמה לסטודיו נסגרה' : 'ההרשמה לסטודיו פתוחה'); },
     delReg: (id) => { const r = byId('registrations', id), p = r.status === 'pending'; ask(p ? 'דחיית הבקשה' : 'הסרה מהשיעור', `הפרטים של ${r.studentName} יימחקו ואי אפשר לשחזר אותם.`, p ? 'דחייה ומחיקה' : 'הסרה', () => S.removeReg(r)); },
     newClass: () => openClass(), editClass: (id) => openClass(byId('classes', id)),
     delClass: (id) => {
-      const k = byId('classes', id), n = st.registrations.filter((r) => r.classId === id).length;
+      const k = byId('classes', id), n = st.registrations.filter((r) => S.inClass(r, id)).length;
       if (n) return toast(`יש בשיעור ${n} תלמידים או בקשות. קודם מסירים אותם.`);
       ask('מחיקת שיעור', `${k.name}, ${when(k)} יימחק מהמערכת.`, 'מחיקה', () => S.remove('classes', id));
     },

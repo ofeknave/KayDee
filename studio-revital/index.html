@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>סטודיו רויטל</title>
-  <meta name="claude:search" content="Hebrew web app for a dance studio. Visitors browse a weekly class timetable, filter it by dance style and age, and ask to join a class or a trial lesson. The studio song plays in the background with an on/off button. A management area handles requests, classes, students, attendance and notices. Right-to-left, black and gold: a gleaming metallic logo on a spotlit stage that sways while the music plays.">
+  <meta name="claude:search" content="Hebrew web app for a dance studio. Visitors browse a weekly class timetable, laid out as a week calendar, filter it by dance style and age, and sign up to the studio, or to single classes that take their own sign-up. The studio song plays in the background with an on/off button. A management area handles requests, classes, students, attendance and notices. Right-to-left, black and gold: a gleaming metallic logo on a spotlit stage that sways while the music plays.">
   <meta name="description" content="סטודיו רויטל, סטודיו למחול: מערכת שעות והרשמה לשיעורים.">
   <meta name="theme-color" content="#0b0b0c">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -39,7 +39,7 @@
       <div class="floor" aria-hidden="true"><img src="wordmark.svg" alt=""></div>
       <div class="hero-text">
         <p id="about"></p>
-        <a class="btn" href="#schedule">בחירת שיעור והרשמה</a>
+        <div class="row"><button class="main join" data-act="join" hidden>הרשמה לסטודיו</button><a id="toWeek" class="btn" href="#schedule">מערכת השעות</a></div>
         <div id="next"></div>
       </div>
     </section>
@@ -53,7 +53,9 @@
           <label>גיל <input id="fAge" type="number" inputmode="numeric" min="2" max="99" placeholder="כל הגילים"></label>
         </div>
       </div>
-      <div id="week" class="week"></div>
+      <p id="weekNote" class="note" hidden><i class="key"></i>שיעור עם הרשמה נפרדת</p>
+      <div id="week"></div>
+      <div class="under"><p>לוחצים על שיעור כדי לראות פרטים.</p><button class="main join" data-act="join" hidden>הרשמה לסטודיו</button></div>
     </section>
 
     <section id="styles" class="band styles"><h2>מה רוקדים כאן</h2><div id="styleList"></div></section>
