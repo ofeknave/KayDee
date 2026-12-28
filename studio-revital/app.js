@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   // הדפדפן עלול להחזיק דף ישן עם קוד חדש, ואז חלקים מהאתר לא מופיעים. במקרה כזה מביאים את הדף מחדש, פעם אחת.
-  const VERSION = '9';
+  const VERSION = '10';
   if (document.documentElement.dataset.v !== VERSION) {
     let tried = true;
     try { tried = sessionStorage.getItem('fresh') === VERSION; sessionStorage.setItem('fresh', VERSION); } catch (e) { /* בלי אחסון לא מרעננים, כדי לא להיכנס ללולאה */ }
@@ -173,6 +173,16 @@
   let wayId = 0;
   const isMail = WAYS.email[1];
   const leadsMail = () => (st.private.find((x) => x.id === 'leads') || {}).email || '';
+  // בלי מסמך private/registrations הבקשות נשלחות למייל של הפניות. מייל ריק = כבוי.
+  const regMail = () => { const d = st.private.find((x) => x.id === 'registrations'); return d ? d.email : leadsMail(); };
+  function openRegMail() {
+    form('מייל על בקשות הרשמה', `<p class="note">כשמישהו נרשם באתר, הפרטים נשלחים לכתובת הזו. רק מנהלים רואים אותה. ריק = לא נשלח מייל, והבקשות מופיעות רק בניהול.</p>${field('מייל לקבלת הבקשות', 'email', regMail(), 'type="email" maxlength="120" dir="ltr"')}`, 'שמירה', async (v) => {
+      const email = v.email.trim();
+      if (email && !isMail(email)) return 'כתובת המייל לא תקינה.';
+      await S.save('private', 'registrations', { email });
+      dlg.close(); toast(email ? 'הכתובת נשמרה' : 'המיילים על הרשמות כובו');
+    });
+  }
   const wayLabel = (type) => (type === 'leads' ? 'מייל לקבלת הפניות (רק מנהלים רואים)' : 'פרטים');
   const wayRow = (w) => { const n = ++wayId; return `<div class="way"><label>סוג<select id="w-type-${n}">${Object.keys(WAYS).map((k) => `<option value="${k}" ${k === w.type ? 'selected' : ''}>${WAYS[k][0]}</option>`).join('')}</select></label><label><span>${wayLabel(w.type)}</span><input id="w-value-${n}" dir="ltr" maxlength="120" value="${esc(w.value)}"></label><button type="button" data-act="delWay" aria-label="הסרת דרך הקשר">✕</button></div>`; };
   function openCredit() {
@@ -335,7 +345,7 @@
     leads: ['פניות', () => st.leads.slice().sort((a, b) => b.createdAt - a.createdAt).map((l) => `<div class="item"><div><h3>${esc(l.name)}</h3><p>${[l.phone, l.email].filter(Boolean).map((x) => `<bdi dir="ltr">${esc(x)}</bdi>`).join(', ')}</p>${l.note ? `<p>${esc(l.note)}</p>` : ''}<p class="note">${new Date(l.createdAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}${l.mailedAt ? ', נשלח במייל' : ''}</p></div><div class="row">${l.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(wa(l.phone))}">וואטסאפ</a>` : ''}${l.email ? `<a class="btn" href="mailto:${esc(encodeURIComponent(l.email))}">מייל</a>` : ''}${btn('delLead', l.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">עוד אין פניות של אנשים שרוצים אתר.</p>'],
     classes: ['שיעורים', () => `${ttError ? `<p class="err" role="alert">מערכת 2027 לא נטענה. הסיבה: <bdi dir="ltr">${esc(ttError)}</bdi></p>` : ''}<div class="row" style="margin-bottom:16px">${btn('newClass', '', 'שיעור חדש', 'main')}${st.settings.some((x) => x.id === 'timetable') ? '' : btn('timetable', '', 'טעינת מערכת 2027')}${classes().length ? '' : btn('sample', '', 'טעינת מערכת לדוגמה')}</div>${general() ? `<div class="item"><div><h3>הרשמה כללית לסטודיו</h3><p class="note">${open() ? 'פתוחה: כפתור ההרשמה מופיע באתר' : 'סגורה: אי אפשר להירשם לסטודיו דרך האתר'}</p></div>${btn('toggleGeneral', '', open() ? 'סגירת ההרשמה' : 'פתיחת ההרשמה')}</div>` : ''}` + classes().map((k) => `<div class="item"><div><h3>${esc(k.name)}</h3><p>${esc(whenAges(k))}${k.teacher ? ', ' + esc(k.teacher) : ''}</p><p class="note">${k.taken || 0} מתוך ${esc(k.capacity)} מקומות תפוסים${k.signup ? ', הרשמה נפרדת' : ''}</p></div><div class="row">${btn('editClass', k.id, 'עריכה')}${btn('delClass', k.id, 'מחיקה')}</div></div>`).join('')],
     posts: ['הודעות', () => btn('newPost', '', 'הודעה חדשה', 'main') + '<div style="margin-top:16px">' + (st.posts.slice().sort((a, b) => b.createdAt - a.createdAt).map((p) => `<div class="item"><div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div><div class="row">${btn('editPost', p.id, 'עריכה')}${btn('delPost', p.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">שלוש ההודעות האחרונות מוצגות בראש האתר.</p>') + '</div>'],
-    settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת', i.address], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main') + `<div class="item" style="margin-top:28px"><div><h3>חגים וחופשות</h3><p>${esc(holidays().map((h) => h.name).join(', ')) || 'עוד אין חופשות, ולכן הרשימה לא מופיעה באתר'}</p></div><div class="row">${btn('holidays', '', 'עריכת החופשות')}</div></div>` + `<div class="item"><div><h3>שורת "רוצים אתר?" בתחתית האתר</h3><p>${ways().length ? esc([credit().name, ...ways().map((w) => WAYS[w.type][0] + (w.type === 'leads' ? (leadsMail() ? ' (פניות נשלחות אל ' + leadsMail() + ')' : ' (בלי מייל)') : ': ' + w.value))].filter(Boolean).join(', ')) : 'עוד אין דרכי קשר, ולכן השורה לא מופיעה'}</p></div><div class="row">${btn('credit', '', 'עריכה והוספת דרכי קשר')}</div></div>`; }],
+    settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת', i.address], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main') + `<div class="item" style="margin-top:28px"><div><h3>חגים וחופשות</h3><p>${esc(holidays().map((h) => h.name).join(', ')) || 'עוד אין חופשות, ולכן הרשימה לא מופיעה באתר'}</p></div><div class="row">${btn('holidays', '', 'עריכת החופשות')}</div></div><div class="item"><div><h3>מייל על בקשות הרשמה</h3><p>${regMail() ? `נשלח אל <bdi dir="ltr">${esc(regMail())}</bdi>` : 'כבוי. הבקשות מופיעות רק בלשונית "בקשות"'}</p></div><div class="row">${btn('regMail', '', 'שינוי הכתובת')}</div></div>` + `<div class="item"><div><h3>שורת "רוצים אתר?" בתחתית האתר</h3><p>${ways().length ? esc([credit().name, ...ways().map((w) => WAYS[w.type][0] + (w.type === 'leads' ? (leadsMail() ? ' (פניות נשלחות אל ' + leadsMail() + ')' : ' (בלי מייל)') : ': ' + w.value))].filter(Boolean).join(', ')) : 'עוד אין דרכי קשר, ולכן השורה לא מופיעה'}</p></div><div class="row">${btn('credit', '', 'עריכה והוספת דרכי קשר')}</div></div>`; }],
   };
   function renderManage() {
     const m = $('manage');
@@ -378,7 +388,7 @@
     delPost: (id) => ask('מחיקת הודעה', byId('posts', id).title, 'מחיקה', () => S.remove('posts', id)),
     settings: openSettings, credit: openCredit, lead: openLead,
     delLead: (id) => ask('מחיקת פנייה', `הפרטים של ${byId('leads', id).name} יימחקו ואי אפשר לשחזר אותם.`, 'מחיקה', () => S.remove('leads', id)),
-    holidays: openHolidays,
+    holidays: openHolidays, regMail: openRegMail,
     delHol: (id, b) => b.closest('.hol').remove(),
     addHol: () => { $('holRows').insertAdjacentHTML('beforeend', holRow({ name: '', from: '', to: '', until: '' })); $('holRows').lastElementChild.querySelector('input').focus(); },
     delWay: (id, b) => b.closest('.way').remove(),
