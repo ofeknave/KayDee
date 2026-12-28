@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   // הדפדפן עלול להחזיק דף ישן עם קוד חדש, ואז חלקים מהאתר לא מופיעים. במקרה כזה מביאים את הדף מחדש, פעם אחת.
-  const VERSION = '10';
+  const VERSION = '11';
   if (document.documentElement.dataset.v !== VERSION) {
     let tried = true;
     try { tried = sessionStorage.getItem('fresh') === VERSION; sessionStorage.setItem('fresh', VERSION); } catch (e) { /* בלי אחסון לא מרעננים, כדי לא להיכנס ללולאה */ }
@@ -175,6 +175,9 @@
   const leadsMail = () => (st.private.find((x) => x.id === 'leads') || {}).email || '';
   // בלי מסמך private/registrations הבקשות נשלחות למייל של הפניות. מייל ריק = כבוי.
   const regMail = () => { const d = st.private.find((x) => x.id === 'registrations'); return d ? d.email : leadsMail(); };
+  // השליחה רצה כל כמה דקות, ולפעמים מתעכבת בשעות. יומיים בלי ריצה מוצלחת = משהו נעצר.
+  const mailStopped = () => { const d = st.private.find((x) => x.id === 'mailer'); return d && regMail() + leadsMail() && Date.now() - d.okAt > 2 * 864e5 ? d.okAt : 0; };
+  const mailWarning = () => (mailStopped() ? `<div class="warn" role="alert"><p><b>המיילים על הרשמות ופניות הפסיקו להישלח.</b> השליחה האחרונה שעבדה: ${new Date(mailStopped()).toLocaleDateString('he-IL')}. מה שהגיע מאז מופיע כאן בניהול.</p><p>פותחים את <a target="_blank" rel="noopener" href="https://github.com/ofeknave/KayDee/actions/workflows/studio-revital-mail.yml">עמוד השליחה ב־GitHub</a>. אם מופיע שם Enable workflow, לוחצים עליו.</p></div>` : '');
   function openRegMail() {
     form('מייל על בקשות הרשמה', `<p class="note">כשמישהו נרשם באתר, הפרטים נשלחים לכתובת הזו. רק מנהלים רואים אותה. ריק = לא נשלח מייל, והבקשות מופיעות רק בניהול.</p>${field('מייל לקבלת הבקשות', 'email', regMail(), 'type="email" maxlength="120" dir="ltr"')}`, 'שמירה', async (v) => {
       const email = v.email.trim();
@@ -356,7 +359,7 @@
       return;
     }
     const n = st.registrations.filter((r) => r.status === 'pending').length, sc = m.querySelector('.tabs'), x = sc ? sc.scrollLeft : 0;
-    m.innerHTML = `<div class="head" style="margin:0 auto"><h2>ניהול הסטודיו</h2><div class="row"><a class="btn" href="#schedule">לאתר</a><button data-act="logout">יציאה</button></div></div><div class="tabs">${Object.keys(TABS).filter((k) => k !== 'leads' || tab === 'leads' || st.leads.length || ways().some((w) => w.type === 'leads')).map((k) => `<button data-act="tab" data-id="${k}" aria-pressed="${k === tab}">${TABS[k][0]}${k === 'requests' && n ? ` (${n})` : k === 'leads' && st.leads.length ? ` (${st.leads.length})` : ''}</button>`).join('')}</div><div>${TABS[tab][1]()}</div>`;
+    m.innerHTML = `<div class="head" style="margin:0 auto"><h2>ניהול הסטודיו</h2><div class="row"><a class="btn" href="#schedule">לאתר</a><button data-act="logout">יציאה</button></div></div><div class="tabs">${Object.keys(TABS).filter((k) => k !== 'leads' || tab === 'leads' || st.leads.length || ways().some((w) => w.type === 'leads')).map((k) => `<button data-act="tab" data-id="${k}" aria-pressed="${k === tab}">${TABS[k][0]}${k === 'requests' && n ? ` (${n})` : k === 'leads' && st.leads.length ? ` (${st.leads.length})` : ''}</button>`).join('')}</div>${mailWarning()}<div>${TABS[tab][1]()}</div>`;
     m.querySelector('.tabs').scrollLeft = x;
   }
 

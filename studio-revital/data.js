@@ -8,7 +8,8 @@
    attendance/{classId_date}  מי נכח
    leads/{id}          פנייה של מי שרוצה אתר (רק הניהול רואה). mailedAt = מתי נשלחה במייל, או null
    private/leads       המייל שמקבל את הפניות (רק הניהול רואה; settings גלוי לכולם)
-   private/registrations המייל שמקבל בקשות הרשמה. אין מסמך = כמו private/leads, ריק = כבוי */
+   private/registrations המייל שמקבל בקשות הרשמה. אין מסמך = כמו private/leads, ריק = כבוי
+   private/mailer      okAt = הפעם האחרונה ששליחת המיילים רצה בהצלחה */
 (function () {
   'use strict';
   const PUBLIC = ['classes', 'posts', 'settings'], PRIVATE = ['registrations', 'attendance', 'leads', 'private'];

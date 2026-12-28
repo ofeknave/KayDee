@@ -4,6 +4,7 @@ name: Studio Revital emails
 on:
   schedule:
     - cron: '5-59/10 * * * *'
+    - cron: '17 3 * * 1' # פעם בשבוע: גם stay-enabled למטה
   workflow_dispatch:
 
 permissions:
@@ -46,3 +47,17 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
         run: node send.mjs
+
+  # GitHub מכבה תזמונים אחרי 60 יום בלי שינוי בפרויקט. הפעלה מחדש פעם בשבוע מונעת את זה.
+  # אם זה בכל זאת נכבה, אזור הניהול באתר מציג אזהרה (private/mailer).
+  stay-enabled:
+    if: github.event.schedule == '17 3 * * 1' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Re-enable this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/studio-revital-mail.yml/enable" && echo "Schedule kept on."

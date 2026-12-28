@@ -70,6 +70,7 @@ async function main() {
   let failed;
   for (const job of jobs) await job().catch((e) => { failed = e; });
   if (failed) throw failed;
+  await db.doc('private/mailer').set({ okAt: Date.now() }); // סימן חיים: בלעדיו אזור הניהול מזהיר שהמיילים נעצרו
 }
 const HINTS = { EDNS: 'SMTP_HOST שגוי.', ESOCKET: 'אין חיבור לשרת המייל. בודקים את SMTP_HOST ואת SMTP_PORT.', ECONNECTION: 'אין חיבור לשרת המייל. בודקים את SMTP_HOST ואת SMTP_PORT.', EENVELOPE: 'כתובת השולח או הנמען לא תקינה.' };
 main().catch((e) => { console.error('השליחה נכשלה:', String(e.message).startsWith('REVITAL_SERVICE_ACCOUNT') ? e.message : [e.code || e.name, e.code === 'EAUTH' ? explainAuth(env, e.responseCode) : HINTS[e.code]].filter(Boolean).join(' ')); process.exit(1); });
