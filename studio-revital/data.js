@@ -7,7 +7,8 @@
    registrations/{id}  בקשת הרשמה; אחרי אישור — תלמיד/ה (רק הניהול רואה). בהרשמה כללית classIds = השיעורים שהניהול שיבץ
    attendance/{classId_date}  מי נכח
    leads/{id}          פנייה של מי שרוצה אתר (רק הניהול רואה). mailedAt = מתי נשלחה במייל, או null
-   private/leads       המייל שמקבל את הפניות (רק הניהול רואה; settings גלוי לכולם) */
+   private/leads       המייל שמקבל את הפניות (רק הניהול רואה; settings גלוי לכולם)
+   private/registrations המייל שמקבל בקשות הרשמה. אין מסמך = כמו private/leads, ריק = כבוי */
 (function () {
   'use strict';
   const PUBLIC = ['classes', 'posts', 'settings'], PRIVATE = ['registrations', 'attendance', 'leads', 'private'];

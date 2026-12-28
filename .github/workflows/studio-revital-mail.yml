@@ -1,6 +1,6 @@
-name: Studio Revital enquiry emails
+name: Studio Revital emails
 
-# שולח למנהלים מייל על פניות חדשות מ"רוצים אתר?". בלי ה־Secrets הוא מדלג (ראו studio-revital/README.md).
+# שולח למנהלים מייל על בקשות הרשמה ועל פניות מ"רוצים אתר?". בלי ה־Secrets הוא מדלג (ראו studio-revital/README.md).
 on:
   schedule:
     - cron: '5-59/10 * * * *'
