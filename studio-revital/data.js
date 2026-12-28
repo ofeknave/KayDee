@@ -16,7 +16,7 @@
   const emit = () => subs.forEach((f) => f(state));
   const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('');
 
-  const c = (day, time, minutes, name, style, ageMin, ageMax, level, capacity) => ({ day, time, minutes, name, style, ageMin, ageMax, level, capacity, teacher: '', taken: 0 });
+  const c = (day, time, minutes, name, style, ageMin, ageMax, level, capacity, teacher = '') => ({ day, time, minutes, name, style, ageMin, ageMax, level, capacity, teacher, taken: 0 });
   const SAMPLE = [
     c(0, '16:00', 45, 'צעדים ראשונים', 'בלט קלאסי', 4, 6, 'מתחילים', 12), c(0, '17:00', 60, 'בלט א׳', 'בלט קלאסי', 7, 10, 'מתחילים', 15), c(0, '20:00', 75, 'מודרני לבוגרים', 'מחול מודרני', 18, 99, 'כל הרמות', 18),
     c(1, '16:30', 60, 'היפ הופ ילדים', 'היפ הופ', 7, 10, 'כל הרמות', 18), c(1, '17:45', 60, 'היפ הופ נוער', 'היפ הופ', 11, 15, 'ממשיכים', 18),
@@ -27,6 +27,20 @@
   ];
   const GENERAL = { general: true, open: true, name: 'הרשמה לסטודיו', style: '', day: 0, time: '00:00', minutes: 0, ageMin: 2, ageMax: 99, level: '', capacity: 0, teacher: '', taken: 0 };
   const sampleOps = () => SAMPLE.map((x, i) => ['set', 'classes/s' + i, Object.assign({}, x, { signup: x.name.includes('לבוגרים') })]);
+  // מערכת 2027 לפי התקנון. גיל 2 עד 99 = לא צוין גיל, ואז הוא לא מוצג.
+  const H = 'היפ הופ', M = 'מחול מודרני', L = 'להקה';
+  const TIMETABLE = [
+    c(0, '16:00', 60, 'עתודה', H, 2, 17, '', 50, 'אייל'), c(0, '17:00', 120, 'להקת מיני', H, 6, 17, L, 50, 'אייל'), c(0, '19:00', 120, 'להקה בוגרת', H, 10, 17, L, 50, 'אייל'),
+    c(1, '16:00', 45, 'כיתות ג׳ ד׳', H, 6, 10, '', 50, 'רוני'), c(1, '16:45', 45, 'כיתות א׳ ב׳', H, 6, 8, '', 50), c(1, '17:30', 45, 'כיתות הגן', H, 4, 6, '', 50), c(1, '18:15', 60, 'כיתות ה׳ ו׳', H, 10, 12, '', 50), c(1, '19:15', 60, 'כיתות ז׳ ח׳ ט׳', H, 12, 15, '', 50),
+    c(2, '16:30', 60, 'קיי פופ', 'קיי פופ', 2, 99, '', 50), c(2, '18:30', 60, 'מודרני', M, 2, 99, '', 50, 'רוני'), c(2, '19:30', 60, 'מודרני', M, 2, 99, '', 50, 'רוני'), c(2, '20:30', 60, 'מודרני / היפ הופ נשים', M, 18, 99, '', 50, 'רוני'),
+    c(3, '16:00', 45, 'כיתות ג׳ ד׳', H, 6, 10, '', 50, 'אייל'), c(3, '16:45', 45, 'כיתות א׳ ב׳', H, 6, 8, '', 50, 'אייל'), c(3, '17:30', 60, 'כיתות ה׳ ו׳', H, 10, 12, '', 50, 'אייל'), c(3, '18:30', 60, 'כיתות ז׳ ח׳ ט׳', H, 12, 15, '', 50, 'אייל'),
+    c(4, '16:00', 60, 'עתודה', H, 2, 17, '', 50, 'רוני'), c(4, '17:00', 120, 'להקת מיני', H, 6, 17, L, 50, 'רוני'), c(4, '19:00', 120, 'להקה בוגרת', H, 10, 17, L, 50, 'רוני'),
+  ];
+  // שיעור שכבר קיים באותו יום ושעה נשאר כמו שהוא, חוץ מהאורך שמתעדכן לפי הטבלה
+  const timetablePlan = () => TIMETABLE.map((x, i) => {
+    const old = state.classes.find((k) => !k.general && k.day === x.day && k.time === x.time);
+    return { x, id: old ? old.id : 't27-' + i, data: old ? Object.assign(body(old), { minutes: x.minutes }) : x, isNew: !old, longer: !!old && old.minutes !== x.minutes };
+  }).filter((p) => p.isNew || p.longer);
   const inClass = (r, id) => r.classId === id || (r.classIds || []).includes(id);
   const setCol = (col, rows) => { state[col] = rows; };
 
@@ -116,5 +130,7 @@
     save: (col, id, data) => write([['set', col + '/' + (id || rid()), data]]),
     remove: (col, id) => write([['del', col + '/' + id]]),
     loadSample: () => write(sampleOps()),
+    timetablePlan,
+    loadTimetable: () => write(timetablePlan().map((p) => ['set', 'classes/' + p.id, p.data]).concat([['set', 'settings/timetable', { loaded: '2027' }]])),
   };
 })();
