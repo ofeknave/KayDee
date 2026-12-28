@@ -1,8 +1,10 @@
 /* שכבת הנתונים. אותה לוגיקה בשני מצבים: מקומי (הדגמה, localStorage) ו־Firebase.
    classes/{id}        שיעור במערכת. taken = מספר התלמידים שאושרו (כדי להציג מקומות פנויים בלי לחשוף פרטים)
+                       signup = הרשמה נפרדת לשיעור. בלי זה נרשמים לסטודיו בכללי.
+   classes/studio      לא שיעור, אלא ההרשמה הכללית לסטודיו (general, open). כאן כי הכללים דורשים שכל הרשמה תצביע על מסמך ב־classes
    posts/{id}          הודעה לציבור
    settings/studio     פרטי הסטודיו
-   registrations/{id}  בקשת הרשמה; אחרי אישור — תלמיד/ה בשיעור (רק הניהול רואה)
+   registrations/{id}  בקשת הרשמה; אחרי אישור — תלמיד/ה (רק הניהול רואה). בהרשמה כללית classIds = השיעורים שהניהול שיבץ
    attendance/{classId_date}  מי נכח
    leads/{id}          פנייה של מי שרוצה אתר (רק הניהול רואה). mailedAt = מתי נשלחה במייל, או null
    private/leads       המייל שמקבל את הפניות (רק הניהול רואה; settings גלוי לכולם) */
@@ -23,7 +25,9 @@
     c(4, '16:00', 45, 'צעדים ראשונים', 'בלט קלאסי', 4, 6, 'מתחילים', 12), c(4, '17:00', 60, 'היפ הופ ילדים', 'היפ הופ', 7, 10, 'כל הרמות', 18),
     c(5, '09:30', 60, 'ג׳אז בוקר', 'ג׳אז', 18, 99, 'כל הרמות', 16),
   ];
-  const sampleOps = () => SAMPLE.map((x, i) => ['set', 'classes/s' + i, x]);
+  const GENERAL = { general: true, open: true, name: 'הרשמה לסטודיו', style: '', day: 0, time: '00:00', minutes: 0, ageMin: 2, ageMax: 99, level: '', capacity: 0, teacher: '', taken: 0 };
+  const sampleOps = () => SAMPLE.map((x, i) => ['set', 'classes/s' + i, Object.assign({}, x, { signup: x.name.includes('לבוגרים') })]);
+  const inClass = (r, id) => r.classId === id || (r.classIds || []).includes(id);
   const setCol = (col, rows) => { state[col] = rows; };
 
   // ops: [['set'|'del', path, data], ...] — הכל או כלום
@@ -46,7 +50,9 @@
     start = async () => {
       load(); state.ready = true;
       addEventListener('storage', (e) => { if (e.key === KEY) { load(); docs = docs || {}; refresh(); } });
-      if (docs) refresh(); else { docs = {}; await write(sampleOps()); }
+      const fresh = !docs; docs = docs || {};
+      if (fresh) await write(sampleOps());
+      if (docs['classes/studio']) refresh(); else await write([['set', 'classes/studio', GENERAL]]);
     };
     login = async () => { state.admin = state.signedIn = true; emit(); };
     logout = async () => { state.admin = state.signedIn = false; emit(); };
@@ -54,7 +60,9 @@
     let fs, au, db, auth, off = [];
     const V = 'https://www.gstatic.com/firebasejs/10.12.2/';
     const fail = (e) => { console.error(e); state.error = 'לא הצלחנו לטעון את הנתונים. בדקו את החיבור ורעננו.'; state.ready = true; emit(); };
-    const watch = (col, err) => fs.onSnapshot(fs.collection(db, col), (q) => { setCol(col, q.docs.map((d) => Object.assign({}, d.data(), { id: d.id }))); if (col === 'classes') state.ready = true; emit(); }, err);
+    // בכניסה הראשונה של הניהול נוצרת ההרשמה הכללית, ואז היא מופיעה באתר
+    const ensureGeneral = () => { if (state.admin && state.ready && !state.error && !state.classes.some((k) => k.general)) write([['set', 'classes/studio', GENERAL]]).catch(console.error); };
+    const watch = (col, err) => fs.onSnapshot(fs.collection(db, col), (q) => { setCol(col, q.docs.map((d) => Object.assign({}, d.data(), { id: d.id }))); if (col === 'classes') { state.ready = true; ensureGeneral(); } emit(); }, err);
     start = async () => {
       try {
         const [app, a, f] = await Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-auth.js'), import(V + 'firebase-firestore.js')]);
@@ -70,7 +78,7 @@
             const ok = await fs.getDoc(fs.doc(db, 'admins/' + u.uid)).then((d) => d.exists(), () => false);
             if (auth.currentUser !== u) return;
             state.admin = ok;
-            if (ok) off = PRIVATE.map((col) => watch(col, console.error));
+            if (ok) { off = PRIVATE.map((col) => watch(col, console.error)); ensureGeneral(); }
           }
           emit();
         });
@@ -87,8 +95,8 @@
 
   const body = (row) => { const x = Object.assign({}, row); delete x.id; return x; };
   // עדכון taken בשיעורים שהושפעו, לפי רשימת ההרשמות אחרי השינוי
-  const recount = (regs, ids) => [...new Set(ids)].map((id) => state.classes.find((k) => k.id === id)).filter(Boolean)
-    .map((k) => ['set', 'classes/' + k.id, Object.assign(body(k), { taken: regs.filter((r) => r.classId === k.id && r.status === 'approved').length })]);
+  const recount = (regs, ids) => [...new Set(ids)].map((id) => state.classes.find((k) => k.id === id)).filter((k) => k && !k.general)
+    .map((k) => ['set', 'classes/' + k.id, Object.assign(body(k), { taken: regs.filter((r) => inClass(r, k.id) && r.status === 'approved').length })]);
 
   window.Studio = {
     state, start, body,
@@ -98,11 +106,13 @@
     addLead: (l) => write([['set', 'leads/' + rid(), Object.assign({}, l, { createdAt: Date.now(), mailedAt: null })]]),
     // שתי הכתיבות יחד: אם הכללים ב־Firebase לא עודכנו, גם הכפתור באתר לא יופיע
     saveCredit: (credit, leadsMail) => write([['set', 'settings/credit', credit]].concat(leadsMail === null ? [] : [['set', 'private/leads', { email: leadsMail }]])),
-    approve: (reg) => {
-      const next = Object.assign({}, reg, { status: 'approved' });
-      return write([['set', 'registrations/' + reg.id, body(next)]].concat(recount(state.registrations.map((r) => (r.id === reg.id ? next : r)), [reg.classId])));
+    inClass,
+    // אישור, ובהרשמה כללית גם שיבוץ לשיעורים (classIds)
+    approve: (reg, classIds) => {
+      const next = Object.assign({}, reg, { status: 'approved' }, classIds ? { classIds } : {});
+      return write([['set', 'registrations/' + reg.id, body(next)]].concat(recount(state.registrations.map((r) => (r.id === reg.id ? next : r)), [reg.classId].concat(reg.classIds || [], classIds || []))));
     },
-    removeReg: (reg) => write([['del', 'registrations/' + reg.id]].concat(recount(state.registrations.filter((r) => r.id !== reg.id), [reg.classId]))),
+    removeReg: (reg) => write([['del', 'registrations/' + reg.id]].concat(recount(state.registrations.filter((r) => r.id !== reg.id), [reg.classId].concat(reg.classIds || [])))),
     save: (col, id, data) => write([['set', col + '/' + (id || rid()), data]]),
     remove: (col, id) => write([['del', col + '/' + id]]),
     loadSample: () => write(sampleOps()),
