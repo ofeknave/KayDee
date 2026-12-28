@@ -45,7 +45,7 @@
   const setCol = (col, rows) => { state[col] = rows; };
 
   // ops: [['set'|'del', path, data], ...] — הכל או כלום
-  let write, start, login, logout;
+  let write, start, login, logout, isLoaded = async () => true;
 
   if (state.demo) {
     const KEY = 'studio-revital:v1';
@@ -103,6 +103,8 @@
       ops.forEach(([op, path, data]) => (op === 'del' ? b.delete(fs.doc(db, path)) : b.set(fs.doc(db, path), data)));
       await b.commit();
     };
+    // ישר מהשרת, כדי לא לטעון פעמיים
+    isLoaded = async () => (await fs.getDocFromServer(fs.doc(db, 'settings/timetable'))).exists();
     login = (email, pass) => au.signInWithEmailAndPassword(auth, email, pass);
     logout = () => au.signOut(auth);
   }
@@ -131,6 +133,7 @@
     remove: (col, id) => write([['del', col + '/' + id]]),
     loadSample: () => write(sampleOps()),
     timetablePlan,
+    timetableLoaded: () => isLoaded(),
     loadTimetable: () => write(timetablePlan().map((p) => ['set', 'classes/' + p.id, p.data]).concat([['set', 'settings/timetable', { loaded: '2027' }]])),
   };
 })();
