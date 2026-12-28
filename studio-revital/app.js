@@ -16,11 +16,12 @@
   const general = () => st.classes.find((k) => k.general);
   const open = () => { const g = general(); return g && g.open ? g : null; };
   const classes = () => st.classes.filter((k) => !k.general).sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
-  const ages = (k) => (k.ageMax >= 99 ? `גיל ${k.ageMin} ומעלה` : `גילי ${k.ageMin} עד ${k.ageMax}`);
+  const ages = (k) => (k.ageMin <= 2 && k.ageMax >= 99 ? '' : k.ageMax >= 99 ? `גיל ${k.ageMin} ומעלה` : `גילי ${k.ageMin} עד ${k.ageMax}`);
   const mins = (t) => { const [h, m] = t.split(':'); return h * 60 + +m; };
   const endTime = (k) => { const e = (mins(k.time) + k.minutes) % 1440; return String(Math.floor(e / 60)).padStart(2, '0') + ':' + String(e % 60).padStart(2, '0'); };
   const left = (k) => Math.max(0, k.capacity - (k.taken || 0));
   const when = (k) => `יום ${DAYS[k.day]} בשעה ${k.time}`;
+  const whenAges = (k) => [when(k), ages(k)].filter(Boolean).join(', ');
   const className = (r) => {
     const k = st.classes.find((x) => x.id === r.classId);
     if (r.classId !== 'studio') return k ? `${k.name}, ${when(k)}` : r.className;
@@ -65,7 +66,7 @@
   }
   // k = שיעור עם הרשמה נפרדת, או ההרשמה הכללית לסטודיו. about = השיעור שממנו הגיעו להרשמה הכללית
   function openRegister(k, about) {
-    form(k.name, `<p>${k.general ? 'נרשמים לסטודיו, ואנחנו נחזור אליכם כדי להתאים שיעורים.' : `${esc(when(k))}, ${esc(ages(k))}`}</p>
+    form(k.name, `<p>${k.general ? 'נרשמים לסטודיו, ואנחנו נחזור אליכם כדי להתאים שיעורים.' : `${esc(whenAges(k))}`}</p>
       <label>סוג ההרשמה<select id="f-kind" name="kind"><option value="trial">שיעור ניסיון</option><option value="regular">הרשמה קבועה</option></select></label>
       <div class="two">${field('שם הרוקד/ת', 'studentName', '', 'required maxlength="60" autocomplete="name"')}${field('גיל', 'age', '', 'type="number" inputmode="numeric" min="2" max="99" required')}</div>
       ${field('שם הורה (עד גיל 18)', 'contactName', '', 'maxlength="60"')}
@@ -107,7 +108,7 @@
   // הרשמה כללית: בוחרים לאילו שיעורים התלמיד/ה מגיע/ה, וכך הוא/היא מופיע/ה בנוכחות
   function openAssign(r) {
     const cur = r.classIds || [], pending = r.status === 'pending';
-    form(r.studentName, `<p>גיל ${esc(r.age)}${r.note ? ', ' + esc(r.note) : ''}</p><div>${classes().map((k) => `<label class="check"><input type="checkbox" name="cls" value="${esc(k.id)}" id="c-${esc(k.id)}" ${cur.includes(k.id) ? 'checked' : ''}><span>${esc(k.name)}<small>${esc(when(k))}, ${esc(ages(k))}, ${left(k)} מקומות פנויים</small></span></label>`).join('') || '<p class="note">עוד אין שיעורים במערכת. אפשר לאשר עכשיו ולשבץ אחר כך.</p>'}</div>`, pending ? 'אישור ושמירה' : 'שמירה', async () => {
+    form(r.studentName, `<p>גיל ${esc(r.age)}${r.note ? ', ' + esc(r.note) : ''}</p><div>${classes().map((k) => `<label class="check"><input type="checkbox" name="cls" value="${esc(k.id)}" id="c-${esc(k.id)}" ${cur.includes(k.id) ? 'checked' : ''}><span>${esc(k.name)}<small>${esc(whenAges(k))}, ${left(k)} מקומות פנויים</small></span></label>`).join('') || '<p class="note">עוד אין שיעורים במערכת. אפשר לאשר עכשיו ולשבץ אחר כך.</p>'}</div>`, pending ? 'אישור ושמירה' : 'שמירה', async () => {
       const now = byId('registrations', r.id);
       if (!now) return 'ההרשמה כבר נמחקה.';
       await S.approve(now, [...dlg.querySelectorAll('[name=cls]:checked')].map((c) => c.value));
@@ -238,7 +239,7 @@
       <div class="hours">${t.rows.map((r) => `<span style="top:${r.y}px">${r.gap ? '' : pad(r.from)}</span>`).join('')}</div>
       ${days.map((i) => `<div class="col ${i === today ? 'today' : ''}">${t.rows.map((r) => `<i class="${r.gap ? 'gap' : ''}" style="top:${r.y}px;height:${r.size}px"></i>`).join('')}${lanes(list.filter((k) => k.day === i)).map(({ k, i: n, of }) => {
         const y = t.at(mins(k.time)), h = Math.max(42, t.at(Math.min(1440, mins(k.time) + k.minutes)) - y);
-        return `<button class="ev ${k.signup ? 'own' : ''}" data-act="info" data-id="${esc(k.id)}" style="top:${y}px;height:${h - 3}px;inset-inline-start:${(n / of) * 100}%;width:calc(${100 / of}% - 4px)" aria-label="${esc(`${k.name}, ${when(k)} עד ${endTime(k)}, ${ages(k)}`)}"><b>${esc(k.name)}</b><span dir="ltr">${esc(k.time)}–${esc(endTime(k))}</span>${h >= 80 ? `<span>${esc(ages(k))}</span>` : ''}${k.signup && !left(k) ? '<span>מלא</span>' : ''}</button>`;
+        return `<button class="ev ${k.signup ? 'own' : ''}" data-act="info" data-id="${esc(k.id)}" style="top:${y}px;height:${h - 3}px;inset-inline-start:${(n / of) * 100}%;width:calc(${100 / of}% - 4px)" aria-label="${esc(`${k.name}, ${when(k)} עד ${endTime(k)}, ${ages(k)}`.replace(/, $/, ''))}"><b>${esc(k.name)}</b><span dir="ltr">${esc(k.time)}–${esc(endTime(k))}</span>${h >= 80 && (h >= 100 || k.name.length < 17) ? `<span>${esc(ages(k))}</span>` : ''}${k.signup && !left(k) ? '<span>מלא</span>' : ''}</button>`;
       }).join('')}</div>`).join('')}
     </div></div>`;
     const cal = $('week').firstElementChild;
@@ -295,7 +296,7 @@
         ${people.map((r) => `<label class="check"><input type="checkbox" id="p-${esc(r.id)}" data-present="${esc(r.id)}" ${present.includes(r.id) ? 'checked' : ''}>${esc(r.studentName)}</label>`).join('') || '<p class="empty">אין תלמידים מאושרים בשיעור הזה.</p>'}`;
     }],
     leads: ['פניות', () => st.leads.slice().sort((a, b) => b.createdAt - a.createdAt).map((l) => `<div class="item"><div><h3>${esc(l.name)}</h3><p>${[l.phone, l.email].filter(Boolean).map((x) => `<bdi dir="ltr">${esc(x)}</bdi>`).join(', ')}</p>${l.note ? `<p>${esc(l.note)}</p>` : ''}<p class="note">${new Date(l.createdAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}${l.mailedAt ? ', נשלח במייל' : ''}</p></div><div class="row">${l.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(wa(l.phone))}">וואטסאפ</a>` : ''}${l.email ? `<a class="btn" href="mailto:${esc(encodeURIComponent(l.email))}">מייל</a>` : ''}${btn('delLead', l.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">עוד אין פניות של אנשים שרוצים אתר.</p>'],
-    classes: ['שיעורים', () => `<div class="row" style="margin-bottom:16px">${btn('newClass', '', 'שיעור חדש', 'main')}${classes().length ? '' : btn('sample', '', 'טעינת מערכת לדוגמה')}</div>${general() ? `<div class="item"><div><h3>הרשמה כללית לסטודיו</h3><p class="note">${open() ? 'פתוחה: כפתור ההרשמה מופיע באתר' : 'סגורה: אי אפשר להירשם לסטודיו דרך האתר'}</p></div>${btn('toggleGeneral', '', open() ? 'סגירת ההרשמה' : 'פתיחת ההרשמה')}</div>` : ''}` + classes().map((k) => `<div class="item"><div><h3>${esc(k.name)}</h3><p>${esc(when(k))}, ${esc(ages(k))}${k.teacher ? ', ' + esc(k.teacher) : ''}</p><p class="note">${k.taken || 0} מתוך ${esc(k.capacity)} מקומות תפוסים${k.signup ? ', הרשמה נפרדת' : ''}</p></div><div class="row">${btn('editClass', k.id, 'עריכה')}${btn('delClass', k.id, 'מחיקה')}</div></div>`).join('')],
+    classes: ['שיעורים', () => `<div class="row" style="margin-bottom:16px">${btn('newClass', '', 'שיעור חדש', 'main')}${st.settings.some((x) => x.id === 'timetable') ? '' : btn('timetable', '', 'טעינת מערכת 2027')}${classes().length ? '' : btn('sample', '', 'טעינת מערכת לדוגמה')}</div>${general() ? `<div class="item"><div><h3>הרשמה כללית לסטודיו</h3><p class="note">${open() ? 'פתוחה: כפתור ההרשמה מופיע באתר' : 'סגורה: אי אפשר להירשם לסטודיו דרך האתר'}</p></div>${btn('toggleGeneral', '', open() ? 'סגירת ההרשמה' : 'פתיחת ההרשמה')}</div>` : ''}` + classes().map((k) => `<div class="item"><div><h3>${esc(k.name)}</h3><p>${esc(whenAges(k))}${k.teacher ? ', ' + esc(k.teacher) : ''}</p><p class="note">${k.taken || 0} מתוך ${esc(k.capacity)} מקומות תפוסים${k.signup ? ', הרשמה נפרדת' : ''}</p></div><div class="row">${btn('editClass', k.id, 'עריכה')}${btn('delClass', k.id, 'מחיקה')}</div></div>`).join('')],
     posts: ['הודעות', () => btn('newPost', '', 'הודעה חדשה', 'main') + '<div style="margin-top:16px">' + (st.posts.slice().sort((a, b) => b.createdAt - a.createdAt).map((p) => `<div class="item"><div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div><div class="row">${btn('editPost', p.id, 'עריכה')}${btn('delPost', p.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">שלוש ההודעות האחרונות מוצגות בראש האתר.</p>') + '</div>'],
     settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת', i.address], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main') + `<div class="item" style="margin-top:28px"><div><h3>שורת "רוצים אתר?" בתחתית האתר</h3><p>${ways().length ? esc([credit().name, ...ways().map((w) => WAYS[w.type][0] + (w.type === 'leads' ? (leadsMail() ? ' (פניות נשלחות אל ' + leadsMail() + ')' : ' (בלי מייל)') : ': ' + w.value))].filter(Boolean).join(', ')) : 'עוד אין דרכי קשר, ולכן השורה לא מופיעה'}</p></div><div class="row">${btn('credit', '', 'עריכה והוספת דרכי קשר')}</div></div>`; }],
   };
@@ -330,6 +331,10 @@
       const k = byId('classes', id), n = st.registrations.filter((r) => S.inClass(r, id)).length;
       if (n) return toast(`יש בשיעור ${n} תלמידים או בקשות. קודם מסירים אותם.`);
       ask('מחיקת שיעור', `${k.name}, ${when(k)} יימחק מהמערכת.`, 'מחיקה', () => S.remove('classes', id));
+    },
+    timetable: () => {
+      const plan = S.timetablePlan(), add = plan.filter((p) => p.isNew), longer = plan.filter((p) => p.longer);
+      ask('טעינת מערכת 2027', (add.length ? `יתווספו ${add.length} שיעורים לפי הטבלה. ` : '') + longer.map((p) => `האורך של ${p.data.name} (${when(p.data)}) יתעדכן ל־${p.data.minutes} דקות. `).join('') + 'שאר השיעורים שכבר הזנתם לא ישתנו.', 'טעינה', () => S.loadTimetable());
     },
     sample: () => run(S.loadSample(), 'המערכת לדוגמה נטענה'),
     newPost: () => openPost(), editPost: (id) => openPost(byId('posts', id)),
