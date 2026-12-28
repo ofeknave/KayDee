@@ -6,6 +6,7 @@
 import admin from 'firebase-admin';
 import nodemailer from 'nodemailer';
 import { parseServiceAccount } from './service-account.mjs';
+import { smtpConfig, explainAuth } from './smtp.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const env = process.env;
@@ -26,10 +27,9 @@ async function main() {
   const card = (l) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e6dcc3;border-radius:12px;margin:0 0 16px"><tr><td style="padding:8px 20px 20px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${lines(l).map(([k, v]) => `<tr><td width="80" valign="top" style="padding:12px 0;border-bottom:1px solid #f0e9d8;color:#7a6a45">${k}</td><td style="padding:12px 0;border-bottom:1px solid #f0e9d8;font-weight:bold;white-space:pre-wrap;word-break:break-word">${k === 'טלפון' || k === 'מייל' ? `<span dir="ltr">${esc(v)}</span>` : esc(v)}</td></tr>`).join('')}</table>
 <p style="margin:20px 0 0">${l.phone ? link('https://wa.me/972' + digits(l.phone), 'וואטסאפ') + link('tel:+972' + digits(l.phone), 'חיוג') : ''}${l.email ? link('mailto:' + encodeURIComponent(l.email), 'מענה במייל') : ''}</p></td></tr></table>`;
-  const port = Number(env.SMTP_PORT || 465);
-  const mailer = nodemailer.createTransport({ host: env.SMTP_HOST, port, secure: port === 465, ...(env.SMTP_PASS ? { auth: { user: env.SMTP_USER, pass: env.SMTP_PASS.replace(/\s/g, '') } } : {}) });
+  const smtp = smtpConfig(env), mailer = nodemailer.createTransport(smtp);
   await mailer.sendMail({
-    from: env.MAIL_FROM || env.SMTP_USER,
+    from: env.MAIL_FROM || (smtp.auth ? smtp.auth.user : env.SMTP_USER),
     to,
     ...(leads.length === 1 && leads[0].email ? { replyTo: leads[0].email } : {}),
     subject: leads.length === 1 ? `פנייה חדשה: ${leads[0].name} רוצה אתר` : `${leads.length} פניות חדשות לאתר`,
@@ -43,5 +43,5 @@ ${leads.map(card).join('')}
   await Promise.all(docs.map((d) => d.ref.update({ mailedAt: Date.now() }).catch(() => {})));
   console.log(`נשלחו ${docs.length} פניות.`);
 }
-const HINTS = { EAUTH: 'Gmail דחה את ההתחברות. בודקים את SMTP_USER ואת SMTP_PASS (סיסמת אפליקציה).', EDNS: 'SMTP_HOST שגוי.', ESOCKET: 'אין חיבור לשרת המייל. בודקים את SMTP_HOST ואת SMTP_PORT.', ECONNECTION: 'אין חיבור לשרת המייל. בודקים את SMTP_HOST ואת SMTP_PORT.', EENVELOPE: 'כתובת השולח או הנמען לא תקינה.' };
-main().catch((e) => { console.error('השליחה נכשלה:', String(e.message).startsWith('REVITAL_SERVICE_ACCOUNT') ? e.message : [e.code || e.name, HINTS[e.code]].filter(Boolean).join(' ')); process.exit(1); });
+const HINTS = { EDNS: 'SMTP_HOST שגוי.', ESOCKET: 'אין חיבור לשרת המייל. בודקים את SMTP_HOST ואת SMTP_PORT.', ECONNECTION: 'אין חיבור לשרת המייל. בודקים את SMTP_HOST ואת SMTP_PORT.', EENVELOPE: 'כתובת השולח או הנמען לא תקינה.' };
+main().catch((e) => { console.error('השליחה נכשלה:', String(e.message).startsWith('REVITAL_SERVICE_ACCOUNT') ? e.message : [e.code || e.name, e.code === 'EAUTH' ? explainAuth(env, e.responseCode) : HINTS[e.code]].filter(Boolean).join(' ')); process.exit(1); });
