@@ -9,6 +9,10 @@ on:
       - 'studio-revital-mailer/deploy-site.mjs'
       - '.github/workflows/studio-revital-hosting.yml'
   workflow_dispatch:
+    inputs:
+      check_names:
+        description: 'Only check which site names are free (space separated)'
+        required: false
 
 permissions:
   contents: read
@@ -34,4 +38,5 @@ jobs:
         env:
           REVITAL_SERVICE_ACCOUNT: ${{ secrets.REVITAL_SERVICE_ACCOUNT }}
           SITE_ID: studio-revital
+          CHECK_NAMES: ${{ inputs.check_names }}
         run: node deploy-site.mjs
