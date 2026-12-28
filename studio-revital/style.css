@@ -77,6 +77,10 @@ footer{display:flex;flex-wrap:wrap;gap:6px 24px;padding-bottom:84px!important;ju
 #credit{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:2px 18px;align-items:center;justify-content:center;padding-bottom:12px;margin-bottom:4px;border-bottom:1px solid var(--line)}
 #credit button{border:0;border-radius:4px;padding:0;min-height:44px;color:var(--gold);text-decoration:underline}
 #credit a{color:var(--gold);font-weight:700}
+.days{list-style:none;padding:0;margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));column-gap:48px}
+.days li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;padding:14px 0;border-top:1px solid var(--line)}.days b{font-size:20px}.days span{grid-row:2;grid-column:1/-1;color:var(--soft)}
+.days small{font-size:14px;color:var(--soft)}.days .now{color:var(--gold);font-weight:700}.days .past b{color:var(--soft);font-weight:400}
+.hol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-items:end;padding:16px 0;border-bottom:1px solid var(--line)}.hol button{justify-self:end;width:46px;height:46px;padding:0}
 .way{display:grid;grid-template-columns:122px minmax(0,1fr) 46px;gap:8px;align-items:end}.way button{padding:0;height:46px}
 .empty{padding:28px;background:var(--tint);border-radius:14px;grid-column:1/-1}
 dialog{width:min(540px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:20px;padding:24px;background:var(--panel);color:var(--ink);overflow:auto}

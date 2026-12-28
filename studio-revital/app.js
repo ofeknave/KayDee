@@ -133,6 +133,35 @@
     link: ['אתר', (v) => /^https:\/\/[^\s]+\.[^\s]+$/.test(v), 'קישור לאתר מתחיל ב־https://', (v) => v],
   };
   const credit = () => Object.assign({ name: '', ways: [] }, st.settings.find((x) => x.id === 'credit'));
+  // לפי תקנון 2027, עד שהניהול שומר רשימה משלו ב־settings/holidays. until = ביום הזה יש שיעורים עד השעה הזו
+  const HOLIDAYS = [['ראש השנה', '2026-09-11', '2026-09-13'], ['יום כיפור', '2026-09-20', '2026-09-21'], ['סוכות', '2026-09-25', '2026-10-03'], ['חנוכה', '2026-12-04', '2026-12-10'], ['פורים', '2027-03-23', '2027-03-24'], ['פסח', '2027-04-20', '2027-04-28'], ['ערב יום הזיכרון', '2027-05-12', '2027-05-12', '18:00'], ['שבועות', '2027-06-10', '2027-06-11']].map(([name, from, to, until = '']) => ({ name, from, to, until }));
+  const holidays = () => ((st.settings.find((x) => x.id === 'holidays') || {}).list || HOLIDAYS).slice().sort((a, b) => a.from.localeCompare(b.from));
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const dayText = (s) => { const [y, m, d] = s.split('-').map(Number); return `יום ${DAYS[new Date(y, m - 1, d).getDay()]} ${d}.${m}`; };
+  const holidayText = (h) => dayText(h.from) + (h.to === h.from ? '' : ' עד ' + dayText(h.to)) + (h.until ? `, השיעורים יתקיימו עד השעה ${h.until}` : '');
+  const isOff = (k, day) => holidays().some((h) => day >= h.from && day <= h.to && (!h.until || k.time >= h.until));
+  // המועד האמיתי הקרוב של כל שיעור, בדילוג על חופשות
+  function nextClass(list) {
+    const now = new Date();
+    for (let i = 0; i < 60; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i), day = iso(d);
+      const k = list.find((x) => x.day === d.getDay() && (i || mins(x.time) >= now.getHours() * 60 + now.getMinutes()) && !isOff(x, day));
+      if (k) return { k, i, day };
+    }
+    return null;
+  }
+  let holId = 0;
+  const holRow = (h) => { const n = ++holId; return `<div class="hol"><label>שם<input id="h-name-${n}" maxlength="60" value="${esc(h.name)}"></label><button type="button" data-act="delHol" aria-label="הסרת החופשה">✕</button><label>מתאריך<input type="date" id="h-from-${n}" value="${esc(h.from)}"></label><label>עד תאריך<input type="date" id="h-to-${n}" value="${esc(h.to)}"></label><label>שיעורים עד שעה<input type="time" id="h-until-${n}" value="${esc(h.until)}"></label></div>`; };
+  function openHolidays() {
+    form('חגים וחופשות', `<p class="note">שעה ממלאים רק אם יש שיעורים בחלק מהיום. ריק = אין שיעורים בכלל.</p><div id="holRows">${holidays().map(holRow).join('')}</div>
+      <button type="button" data-act="addHol" style="justify-self:start">הוספת חופשה</button>`, 'שמירה', async () => {
+      const list = [...dlg.querySelectorAll('.hol')].map((r) => { const [name, from, to, until] = [...r.querySelectorAll('input')].map((x) => x.value.trim()); return { name, from, to: to || from, until }; }).filter((h) => h.name || h.from);
+      const bad = list.find((h) => !h.name || !h.from || h.to < h.from);
+      if (bad) return !bad.name ? 'חסר שם לאחת החופשות.' : !bad.from ? `חסר תאריך ל${bad.name}.` : `התאריכים של ${bad.name} הפוכים.`;
+      await S.save('settings', 'holidays', { list });
+      dlg.close(); toast('החופשות נשמרו');
+    });
+  }
   const ways = () => credit().ways.filter((w) => WAYS[w.type] && WAYS[w.type][1](w.value));
   let wayId = 0;
   const isMail = WAYS.email[1];
@@ -254,9 +283,10 @@
     const i = info(), all = classes(), styles = [...new Set(all.map((k) => k.style))];
     $('demo').hidden = !st.demo;
     $('about').textContent = i.about || ABOUT;
-    const now = new Date(), t = now.getDay() * 1440 + now.getHours() * 60 + now.getMinutes();
-    const nx = all.map((k) => ({ k, w: (k.day * 1440 + mins(k.time) - t + 10080) % 10080 })).sort((a, b) => a.w - b.w)[0];
-    $('next').innerHTML = nx ? `השיעור הקרוב <b>${esc(nx.k.name)}, ${esc(when(nx.k))}</b>` : '';
+    const nx = nextClass(all), today = iso(new Date()), hs = holidays();
+    $('next').innerHTML = nx ? `השיעור הקרוב <b>${esc(nx.k.name)}, ${esc(nx.i < 7 ? when(nx.k) : `${dayText(nx.day)} בשעה ${nx.k.time}`)}</b>` : '';
+    $('holidays').hidden = !hs.length;
+    $('holidayList').innerHTML = hs.map((h) => `<li class="${h.to < today ? 'past' : ''}"><b>${esc(h.name)}</b><span>${esc(holidayText(h))}</span>${h.to < today ? '<small>עבר</small>' : h.from <= today ? '<small class="now">עכשיו</small>' : ''}</li>`).join('');
     const cur = $('fStyle').value;
     $('fStyle').innerHTML = '<option value="">כל הסגנונות</option>' + styles.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
     if (styles.includes(cur)) $('fStyle').value = cur;
@@ -298,7 +328,7 @@
     leads: ['פניות', () => st.leads.slice().sort((a, b) => b.createdAt - a.createdAt).map((l) => `<div class="item"><div><h3>${esc(l.name)}</h3><p>${[l.phone, l.email].filter(Boolean).map((x) => `<bdi dir="ltr">${esc(x)}</bdi>`).join(', ')}</p>${l.note ? `<p>${esc(l.note)}</p>` : ''}<p class="note">${new Date(l.createdAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}${l.mailedAt ? ', נשלח במייל' : ''}</p></div><div class="row">${l.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(wa(l.phone))}">וואטסאפ</a>` : ''}${l.email ? `<a class="btn" href="mailto:${esc(encodeURIComponent(l.email))}">מייל</a>` : ''}${btn('delLead', l.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">עוד אין פניות של אנשים שרוצים אתר.</p>'],
     classes: ['שיעורים', () => `<div class="row" style="margin-bottom:16px">${btn('newClass', '', 'שיעור חדש', 'main')}${st.settings.some((x) => x.id === 'timetable') ? '' : btn('timetable', '', 'טעינת מערכת 2027')}${classes().length ? '' : btn('sample', '', 'טעינת מערכת לדוגמה')}</div>${general() ? `<div class="item"><div><h3>הרשמה כללית לסטודיו</h3><p class="note">${open() ? 'פתוחה: כפתור ההרשמה מופיע באתר' : 'סגורה: אי אפשר להירשם לסטודיו דרך האתר'}</p></div>${btn('toggleGeneral', '', open() ? 'סגירת ההרשמה' : 'פתיחת ההרשמה')}</div>` : ''}` + classes().map((k) => `<div class="item"><div><h3>${esc(k.name)}</h3><p>${esc(whenAges(k))}${k.teacher ? ', ' + esc(k.teacher) : ''}</p><p class="note">${k.taken || 0} מתוך ${esc(k.capacity)} מקומות תפוסים${k.signup ? ', הרשמה נפרדת' : ''}</p></div><div class="row">${btn('editClass', k.id, 'עריכה')}${btn('delClass', k.id, 'מחיקה')}</div></div>`).join('')],
     posts: ['הודעות', () => btn('newPost', '', 'הודעה חדשה', 'main') + '<div style="margin-top:16px">' + (st.posts.slice().sort((a, b) => b.createdAt - a.createdAt).map((p) => `<div class="item"><div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div><div class="row">${btn('editPost', p.id, 'עריכה')}${btn('delPost', p.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">שלוש ההודעות האחרונות מוצגות בראש האתר.</p>') + '</div>'],
-    settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת', i.address], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main') + `<div class="item" style="margin-top:28px"><div><h3>שורת "רוצים אתר?" בתחתית האתר</h3><p>${ways().length ? esc([credit().name, ...ways().map((w) => WAYS[w.type][0] + (w.type === 'leads' ? (leadsMail() ? ' (פניות נשלחות אל ' + leadsMail() + ')' : ' (בלי מייל)') : ': ' + w.value))].filter(Boolean).join(', ')) : 'עוד אין דרכי קשר, ולכן השורה לא מופיעה'}</p></div><div class="row">${btn('credit', '', 'עריכה והוספת דרכי קשר')}</div></div>`; }],
+    settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת', i.address], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main') + `<div class="item" style="margin-top:28px"><div><h3>חגים וחופשות</h3><p>${esc(holidays().map((h) => h.name).join(', ')) || 'עוד אין חופשות, ולכן הרשימה לא מופיעה באתר'}</p></div><div class="row">${btn('holidays', '', 'עריכת החופשות')}</div></div>` + `<div class="item"><div><h3>שורת "רוצים אתר?" בתחתית האתר</h3><p>${ways().length ? esc([credit().name, ...ways().map((w) => WAYS[w.type][0] + (w.type === 'leads' ? (leadsMail() ? ' (פניות נשלחות אל ' + leadsMail() + ')' : ' (בלי מייל)') : ': ' + w.value))].filter(Boolean).join(', ')) : 'עוד אין דרכי קשר, ולכן השורה לא מופיעה'}</p></div><div class="row">${btn('credit', '', 'עריכה והוספת דרכי קשר')}</div></div>`; }],
   };
   function renderManage() {
     const m = $('manage');
@@ -341,6 +371,9 @@
     delPost: (id) => ask('מחיקת הודעה', byId('posts', id).title, 'מחיקה', () => S.remove('posts', id)),
     settings: openSettings, credit: openCredit, lead: openLead,
     delLead: (id) => ask('מחיקת פנייה', `הפרטים של ${byId('leads', id).name} יימחקו ואי אפשר לשחזר אותם.`, 'מחיקה', () => S.remove('leads', id)),
+    holidays: openHolidays,
+    delHol: (id, b) => b.closest('.hol').remove(),
+    addHol: () => { $('holRows').insertAdjacentHTML('beforeend', holRow({ name: '', from: '', to: '', until: '' })); $('holRows').lastElementChild.querySelector('input').focus(); },
     delWay: (id, b) => b.closest('.way').remove(),
     addWay: () => { $('wayRows').insertAdjacentHTML('beforeend', wayRow({ type: 'phone', value: '' })); $('wayRows').lastElementChild.querySelector('select').focus(); },
   };
