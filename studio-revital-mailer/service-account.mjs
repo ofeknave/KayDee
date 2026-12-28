@@ -14,9 +14,9 @@ export function parseServiceAccount(raw) {
 }
 function why(s) {
   if (/^-----BEGIN/.test(s)) return 'הודבק רק המפתח, וצריך את כל הקובץ.';
+  if (/^[A-Za-z]:\\|\.json"?$/.test(s) && s.length < 400) return 'הודבק שם הקובץ, וצריך את התוכן שלו.';
   if (/firebase-admin|initializeApp|require\(/.test(s)) return 'הודבקה דוגמת הקוד מהעמוד, וצריך את תוכן הקובץ שירד.';
   if (/apiKey|firebaseConfig/.test(s)) return 'הודבק firebaseConfig, וצריך את הקובץ מ־Service accounts.';
-  if (/^[A-Za-z]:\\|\.json"?$/.test(s) && s.length < 400) return 'הודבק שם הקובץ, וצריך את התוכן שלו.';
   if (!s.includes('{') && !s.includes('"')) return `זה לא תוכן של קובץ JSON (${s.length < 100 ? 'טקסט קצר מדי' : 'אין בו סוגריים מסולסלים'}).`;
   if (!s.startsWith('{')) return 'חסרה ההתחלה של הקובץ, או שיש טקסט לפניה.';
   if (!s.endsWith('}')) return 'חסר הסוף של הקובץ, או שיש טקסט אחריו.';
