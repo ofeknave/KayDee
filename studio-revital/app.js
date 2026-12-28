@@ -1,5 +1,12 @@
 (function () {
   'use strict';
+  // הדפדפן עלול להחזיק דף ישן עם קוד חדש, ואז חלקים מהאתר לא מופיעים. במקרה כזה מביאים את הדף מחדש, פעם אחת.
+  const VERSION = '8';
+  if (document.documentElement.dataset.v !== VERSION) {
+    let tried = true;
+    try { tried = sessionStorage.getItem('fresh') === VERSION; sessionStorage.setItem('fresh', VERSION); } catch (e) { /* בלי אחסון לא מרעננים, כדי לא להיכנס ללולאה */ }
+    if (!tried) { fetch(location.pathname, { cache: 'reload' }).catch(() => {}).then(() => location.reload()); return; }
+  }
   const S = window.Studio, st = S.state, $ = (id) => document.getElementById(id);
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
@@ -339,7 +346,7 @@
       return;
     }
     const n = st.registrations.filter((r) => r.status === 'pending').length, sc = m.querySelector('.tabs'), x = sc ? sc.scrollLeft : 0;
-    m.innerHTML = `<div class="head" style="margin:0 auto"><h2>ניהול הסטודיו</h2><button data-act="logout">יציאה</button></div><div class="tabs">${Object.keys(TABS).filter((k) => k !== 'leads' || tab === 'leads' || st.leads.length || ways().some((w) => w.type === 'leads')).map((k) => `<button data-act="tab" data-id="${k}" aria-pressed="${k === tab}">${TABS[k][0]}${k === 'requests' && n ? ` (${n})` : k === 'leads' && st.leads.length ? ` (${st.leads.length})` : ''}</button>`).join('')}</div><div>${TABS[tab][1]()}</div>`;
+    m.innerHTML = `<div class="head" style="margin:0 auto"><h2>ניהול הסטודיו</h2><div class="row"><a class="btn" href="#schedule">לאתר</a><button data-act="logout">יציאה</button></div></div><div class="tabs">${Object.keys(TABS).filter((k) => k !== 'leads' || tab === 'leads' || st.leads.length || ways().some((w) => w.type === 'leads')).map((k) => `<button data-act="tab" data-id="${k}" aria-pressed="${k === tab}">${TABS[k][0]}${k === 'requests' && n ? ` (${n})` : k === 'leads' && st.leads.length ? ` (${st.leads.length})` : ''}</button>`).join('')}</div><div>${TABS[tab][1]()}</div>`;
     m.querySelector('.tabs').scrollLeft = x;
   }
 
@@ -431,5 +438,5 @@
   S.subscribe(() => { renderSite(); renderCredit(); if (!$('manage').hidden) renderManage(); });
   addEventListener('hashchange', route);
   renderSite(); route(); S.start();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 })();
