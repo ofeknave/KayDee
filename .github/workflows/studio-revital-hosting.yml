@@ -1,6 +1,6 @@
 name: Studio Revital website (Firebase Hosting)
 
-# מעלה את studio-revital לכתובת https://studio-revital.web.app בכל עדכון של main.
+# מעלה את studio-revital לכתובת https://studiorevital.web.app בכל עדכון של main.
 on:
   push:
     branches: [main]
@@ -37,6 +37,6 @@ jobs:
         working-directory: studio-revital-mailer
         env:
           REVITAL_SERVICE_ACCOUNT: ${{ secrets.REVITAL_SERVICE_ACCOUNT }}
-          SITE_ID: studio-revital
+          SITE_ID: studiorevital
           CHECK_NAMES: ${{ inputs.check_names }}
         run: node deploy-site.mjs
