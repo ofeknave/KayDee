@@ -45,4 +45,4 @@ cd studio-revital && python3 -m http.server 8080
 
 ## העלאה לאוויר
 
-אחרי מיזוג ל־`main`, ה־workflow ‏`deploy-daily-app.yml` מעלה את האתר ל־**https://ofeknave.github.io/KayDee/revital/**
+האתר נמצא ב־https://studiorevital.web.app (Firebase Hosting). כל עדכון של `studio-revital/` ב־main עולה לבד דרך `.github/workflows/studio-revital-hosting.yml`, עם ה־Secret `REVITAL_SERVICE_ACCOUNT`. הכתובת הישנה ב־GitHub Pages מפנה לחדשה (`studio-revital-moved/`).
