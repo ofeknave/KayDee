@@ -1,6 +1,6 @@
 name: Studio Revital website (Firebase Hosting)
 
-# מעלה את studio-revital לכתובת https://studio-revital.web.app בכל עדכון של main.
+# מעלה את studio-revital לכתובת https://studiorevital.web.app בכל עדכון של main.
 on:
   push:
     branches: [main]
@@ -9,6 +9,10 @@ on:
       - 'studio-revital-mailer/deploy-site.mjs'
       - '.github/workflows/studio-revital-hosting.yml'
   workflow_dispatch:
+    inputs:
+      check_names:
+        description: 'Only check which site names are free (space separated)'
+        required: false
 
 permissions:
   contents: read
@@ -33,5 +37,6 @@ jobs:
         working-directory: studio-revital-mailer
         env:
           REVITAL_SERVICE_ACCOUNT: ${{ secrets.REVITAL_SERVICE_ACCOUNT }}
-          SITE_ID: studio-revital
+          SITE_ID: studiorevital
+          CHECK_NAMES: ${{ inputs.check_names }}
         run: node deploy-site.mjs

@@ -1,6 +1,6 @@
 // מעלה את studio-revital/ ל־Firebase Hosting, לכתובת https://<SITE_ID>.web.app. רץ ב־GitHub Actions.
 // יוצר את האתר ב־Firebase אם הוא עוד לא קיים, ובסוף בודק שהכתובת מגישה את הגרסה שהועלתה.
-// משתני סביבה: REVITAL_SERVICE_ACCOUNT, SITE_ID. לבדיקות: HOSTING_API, TEST_TOKEN, SKIP_CHECK.
+// משתני סביבה: REVITAL_SERVICE_ACCOUNT, SITE_ID, CHECK_NAMES (לא חובה). לבדיקות: HOSTING_API, TEST_TOKEN, SKIP_CHECK.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +23,11 @@ async function main() {
   };
 
   const own = `projects/${sa.project_id}/sites`;
+  // CHECK_NAMES: רק בודק אילו שמות פנויים (validateOnly), בלי ליצור או להעלות כלום
+  if (env.CHECK_NAMES) {
+    for (const name of env.CHECK_NAMES.split(/[\s,]+/).filter(Boolean)) console.log(name, await call('POST', `${own}?siteId=${encodeURIComponent(name)}&validateOnly=true`, {}).then(() => 'פנוי', (e) => (/reserved|already/i.test(e.message) ? 'תפוס' : e.message)));
+    return;
+  }
   const exists = await call('GET', `${own}/${SITE}`).then(() => true, (e) => { if (e.status === 404) return false; throw e; });
   if (!exists) { await call('POST', `${own}?siteId=${SITE}`, {}); console.log(`נוצר האתר ${SITE}.web.app`); }
 
