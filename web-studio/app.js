@@ -80,7 +80,7 @@
   draw();
 
   // ---------- שירותים
-  $('serviceCols').innerHTML = many(SERVICES, ([t, list]) => `<div><h3>${t}</h3>${many(list, ([n, d]) => `<a href="#contact" data-type="${n}"><b>${n}</b>${d}</a>`)}</div>`);
+  $('serviceCols').innerHTML = many(SERVICES, ([t, list]) => `<div class="panel"><h3>${t}</h3>${many(list, ([n, d]) => `<a href="#contact" data-type="${n}"><b>${n}</b>${d}</a>`)}</div>`);
   $('fType').innerHTML = many(SERVICES, ([t, list]) => `<optgroup label="${t}">${many(list, ([n]) => `<option>${n}</option>`)}</optgroup>`) + '<option>עוד לא יודעים</option>';
 
   // ---------- פנייה
@@ -93,6 +93,14 @@
   const choose = (type, extra) => { $('fType').value = type; about = extra || ''; preview(); };
   $('wantThis').addEventListener('click', () => choose(kind.type, `אהבתי את הדוגמה של ${kind.label}${typed() ? ', בשם ' + typed() : ''}.`));
   $('serviceCols').addEventListener('click', (e) => { const a = e.target.closest('[data-type]'); if (a) choose(a.dataset.type); });
+  // ---------- חלון ההודעה בפתיחה
+  const note = $('note');
+  $('start').addEventListener('click', () => note.showModal());
+  note.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-start]');
+    if (b) { choose(b.dataset.start); note.close(); $('contact').scrollIntoView(); $('fName').focus({ preventScroll: true }); }
+    else if (e.target === note || e.target.closest('[data-close]')) note.close();
+  });
   $('form').addEventListener('input', preview);
   preview();
 
@@ -100,7 +108,7 @@
   const ways = [];
   if (cfg.WHATSAPP) ways.push(['wa', 'שליחה בוואטסאפ', () => `https://wa.me/${intl(cfg.WHATSAPP)}?text=${encodeURIComponent(message())}`]);
   if (cfg.EMAIL) ways.push(['mail', 'שליחה במייל', () => `mailto:${cfg.EMAIL}?subject=${encodeURIComponent('פנייה מהאתר')}&body=${encodeURIComponent(message())}`]);
-  $('send').innerHTML = many(ways.length ? ways : [['none', 'שליחה']], ([id, t], i) => `<button class="btn big${i ? ' line' : ''}" value="${id}">${t}</button>`);
+  $('send').innerHTML = many(ways.length ? ways : [['none', 'שליחה']], ([id, t], i) => `<button class="${i ? 'sq' : 'pill'}" value="${id}">${t}</button>`);
   $('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const way = ways.find((w) => w[0] === (e.submitter && e.submitter.value)) || ways[0];

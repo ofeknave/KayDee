@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>KayDee בניית אתרים</title>
-  <meta name="claude:search" content="Hebrew marketing website for a small web design studio that builds sites for businesses and private people. A laptop and phones show real past work; visitors can type a business name, pick a trade and see a sample site change live, then read about services, process and common questions and compose an enquiry message. Right-to-left, restrained white, near-black and cobalt blue.">
+  <meta name="claude:search" content="Hebrew marketing website for a small web design studio that builds sites for businesses and private people. Near-black, game-like look: a glowing thermal silhouette, a slanted wordmark, a white pill button that opens a glass system notification, and thin cyan panels. Visitors see past work, try a live sample site for their trade, and compose an enquiry message. Right-to-left.">
   <meta name="description" content="בניית אתרים לעסקים ולאנשים פרטיים: אתרי תדמית, דפי נחיתה, חנויות, מערכות ניהול ואתרים לאירועים. כותבים את שם העסק ורואים דוגמה מיד.">
   <meta property="og:title" content="KayDee, בניית אתרים לעסקים ולאנשים פרטיים">
   <meta property="og:description" content="עיצוב, פיתוח והעלאה לאוויר של אתרים ומערכות ניהול בעברית.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="he_IL">
   <meta property="og:image" content="https://ofeknave.github.io/KayDee/sites/og.jpg">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#08090b">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@500;700&family=Fredoka:wght@600&family=IBM+Plex+Sans+Hebrew:wght@400;500;600;700&family=Noto+Sans+Hebrew:wght@900&family=Secular+One&family=Suez+One&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Frank+Ruhl+Libre:wght@500;700&family=Fredoka:wght@600&family=Kanit:ital,wght@1,800&family=Noto+Sans+Hebrew:wght@900&family=Secular+One&family=Suez+One&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,37 +23,45 @@
 <header class="band top">
   <a class="logo" href="#top"><img src="icon.svg" alt="" width="36" height="36"><b data-name>KayDee</b></a>
   <nav aria-label="ראשי"><a href="#works">עבודות</a><a href="#services">שירותים</a><a href="#process">תהליך</a><a href="#faq">שאלות</a></nav>
-  <a class="btn" href="#contact">יצירת קשר</a>
+  <a class="sq" href="#contact">יצירת קשר</a>
 </header>
 
 <main id="main">
   <section class="hero" id="top">
-    <div class="band intro">
+    <div>
+      <p class="mark" data-name dir="ltr">KayDee</p>
       <h1>בניית אתרים לעסקים ולאנשים פרטיים</h1>
-      <div><p class="lead">עיצוב, פיתוח והעלאה לאוויר של אתרים ומערכות ניהול בעברית, שעובדים היטב בטלפון ובמחשב.</p>
-        <div class="row"><a class="btn big" href="#contact">קבלת הצעת מחיר</a><a class="btn big line" href="#works">לעבודות</a></div></div>
     </div>
-    <div class="show">
-      <div class="laptop"><img src="works/revital.jpg" width="1920" height="1200" alt="דף הבית של סטודיו רויטל במחשב"></div>
-      <div class="phone p1"><img src="works/revital-phone.jpg" width="780" height="1560" alt="האתר של סטודיו רויטל בטלפון"></div>
-      <div class="phone p2"><img src="works/store.jpg" width="780" height="1560" alt="מערכת לניהול חנות בטלפון"></div>
+    <div class="go">
+      <button class="pill" id="start">מתחילים <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l-7 7 7 7M20 5l-7 7 7 7"/></svg></button>
+      <a href="#works">לעבודות שלנו</a>
     </div>
   </section>
+
+  <dialog id="note" class="panel" aria-labelledby="noteT">
+    <h2 id="noteT"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6.5v7M12 17v.2"/></svg>הודעה</h2>
+    <p class="inner">קיבלתם הזמנה לפתוח <b>אתר משלכם</b>.<br>בשביל מי בונים אותו?</p>
+    <div class="row"><button class="sq" data-start="אתר תדמית">לעסק</button><button class="sq" data-start="אתר אישי">לאדם פרטי</button></div>
+    <button class="later" data-close>לא עכשיו</button>
+  </dialog>
 
   <section class="band works" id="works">
     <div class="head"><h2>עבודות נבחרות</h2><p>אתר לסטודיו למחול, מערכת לצוות חנות ואפליקציה לשימוש אישי.</p></div>
     <article class="work wide">
-      <a class="shot" href="https://studiorevital.web.app" target="_blank" rel="noopener"><img src="works/revital-week.jpg" width="1920" height="1200" loading="lazy" alt="מערכת השעות השבועית באתר של סטודיו רויטל"></a>
+      <div class="duo">
+        <div class="laptop"><img src="works/revital.jpg" width="1920" height="1200" alt="דף הבית של סטודיו רויטל במחשב"></div>
+        <div class="phone"><img src="works/revital-phone.jpg" width="780" height="1560" alt="האתר של סטודיו רויטל בטלפון"></div>
+      </div>
       <div><p class="kind">אתר ומערכת הרשמה</p><h3>סטודיו רויטל</h3><p>אתר לסטודיו למחול, עם אזור ניהול שבו הסטודיו מעדכן הכול לבד.</p>
         <ul><li>מערכת שעות עם סינון לפי סגנון וגיל</li><li>הרשמה שמגיעה בוואטסאפ</li><li>ניהול תלמידים, נוכחות והודעות</li><li>גלריה ומפת הגעה</li></ul>
-        <a class="more" href="https://studiorevital.web.app" target="_blank" rel="noopener">לאתר</a></div>
+        <a class="sq more" href="https://studiorevital.web.app" target="_blank" rel="noopener">לאתר</a></div>
     </article>
     <div class="pair">
       <article class="work"><div class="crop dark"><img src="works/store.jpg" width="780" height="1560" loading="lazy" alt="מסך תאי מדידה: תאים תפוסים באדום עם טיימר, ותאים פנויים"></div>
         <div><p class="kind">מערכת ניהול</p><h3>ניהול חנויות בגדים</h3><p>הצוות רואה מהטלפון אילו תאי מדידה תפוסים, מי עומד איפה במשמרת, ומתכתב בצ'אט של הסניף.</p></div></article>
       <article class="work"><div class="crop"><img src="works/daily.jpg" width="780" height="1560" loading="lazy" alt="מסך הבית של היום שלי: קלוריות, הרגלים, מים, לוח שנה ומשימות"></div>
         <div><p class="kind">אפליקציה אישית</p><h3>היום שלי</h3><p>משימות, הרגלים, קלוריות, מים ולוח שנה עברי במקום אחד, ישר מהדפדפן.</p>
-          <a class="more" href="https://ofeknave.github.io/KayDee/" target="_blank" rel="noopener">לאפליקציה</a></div></article>
+          <a class="sq more" href="https://ofeknave.github.io/KayDee/" target="_blank" rel="noopener">לאפליקציה</a></div></article>
     </div>
     <p class="fine">הנתונים בצילומי המסך הם לדוגמה.</p>
   </section>
@@ -65,7 +73,7 @@
       <label for="bizName">שם העסק או האירוע</label>
       <input id="bizName" maxlength="22" autocomplete="off" placeholder="למשל: הקפה של דנה">
       <fieldset><legend>תחום</legend><div id="kinds" class="kinds"></div></fieldset>
-      <a class="btn big" id="wantThis" href="#contact">התחלה מהדוגמה הזאת</a>
+      <a class="pill" id="wantThis" href="#contact">התחלה מהדוגמה הזאת</a>
     </div>
     <div role="img" id="stage" aria-label="דוגמה לאתר">
       <div class="win" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span id="url"></span></div><div class="frame" id="big"></div></div>
@@ -102,7 +110,7 @@
   </section>
 
   <section class="band contact" id="contact">
-    <form id="form">
+    <form id="form" class="panel">
       <h2>נתחיל בשיחה קצרה</h2><p>מלאו כמה פרטים, ונחזור אליכם עם הצעת מחיר.</p>
       <label for="fName">השם שלכם</label><input id="fName" required maxlength="60" autocomplete="name">
       <label for="fType">מה בונים</label><select id="fType"></select>
