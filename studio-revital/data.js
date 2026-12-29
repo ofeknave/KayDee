@@ -9,11 +9,13 @@
    leads/{id}          פנייה של מי שרוצה אתר (רק הניהול רואה). mailedAt = מתי נשלחה במייל, או null
    private/leads       המייל שמקבל את הפניות (רק הניהול רואה; settings גלוי לכולם)
    private/registrations המייל שמקבל בקשות הרשמה. אין מסמך = כמו private/leads, ריק = כבוי
+   gallery/{id}        תמונה קטנה (data URL), כיתוב, מידות. הגדולה ב־photos/{id} ונטענת רק כשפותחים אותה.
+                       נשמר ב־Firestore כי Firebase Storage דורש מסלול בתשלום. מסמך מוגבל ל־1MB, ולכן מכווצים לפני השמירה.
    private/mailer      okAt = הפעם האחרונה ששליחת המיילים רצה בהצלחה */
 (function () {
   'use strict';
-  const PUBLIC = ['classes', 'posts', 'settings'], PRIVATE = ['registrations', 'attendance', 'leads', 'private'];
-  const state = { demo: !window.FIREBASE_CONFIG, ready: false, admin: false, signedIn: false, error: '', classes: [], posts: [], settings: [], registrations: [], attendance: [], leads: [], private: [] };
+  const PUBLIC = ['classes', 'posts', 'settings', 'gallery'], PRIVATE = ['registrations', 'attendance', 'leads', 'private'];
+  const state = { demo: !window.FIREBASE_CONFIG, ready: false, admin: false, signedIn: false, error: '', classes: [], posts: [], settings: [], gallery: [], galleryBlocked: false, registrations: [], attendance: [], leads: [], private: [] };
   const subs = new Set();
   const emit = () => subs.forEach((f) => f(state));
   const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('');
@@ -47,7 +49,7 @@
   const setCol = (col, rows) => { state[col] = rows; };
 
   // ops: [['set'|'del', path, data], ...] — הכל או כלום
-  let write, start, login, logout, isLoaded = async () => true;
+  let write, start, login, logout, photo, isLoaded = async () => true;
 
   if (state.demo) {
     const KEY = 'studio-revital:v1';
@@ -70,6 +72,7 @@
       if (fresh) await write(sampleOps());
       if (docs['classes/studio']) refresh(); else await write([['set', 'classes/studio', GENERAL]]);
     };
+    photo = async (id) => (docs['photos/' + id] || {}).data;
     login = async () => { state.admin = state.signedIn = true; emit(); };
     logout = async () => { state.admin = state.signedIn = false; emit(); };
   } else {
@@ -85,7 +88,8 @@
         au = a; fs = f;
         const inst = app.initializeApp(window.FIREBASE_CONFIG);
         db = fs.getFirestore(inst); auth = au.getAuth(inst);
-        PUBLIC.forEach((col) => watch(col, fail));
+        // תקלה בגלריה (למשל כללים שעוד לא עודכנו) לא מפילה את שאר האתר
+        PUBLIC.forEach((col) => watch(col, col === 'gallery' ? (e) => { console.warn('gallery', e.code); state.galleryBlocked = true; emit(); } : fail));
         au.onAuthStateChanged(auth, async (u) => {
           off.forEach((x) => x()); off = [];
           PRIVATE.forEach((col) => setCol(col, []));
@@ -105,6 +109,7 @@
       ops.forEach(([op, path, data]) => (op === 'del' ? b.delete(fs.doc(db, path)) : b.set(fs.doc(db, path), data)));
       await b.commit();
     };
+    photo = async (id) => { const d = await fs.getDoc(fs.doc(db, 'photos/' + id)); return d.exists() ? d.data().data : ''; };
     // ישר מהשרת, כדי לא לטעון פעמיים
     isLoaded = async () => (await fs.getDocFromServer(fs.doc(db, 'settings/timetable'))).exists();
     login = (email, pass) => au.signInWithEmailAndPassword(auth, email, pass);
@@ -134,6 +139,9 @@
     save: (col, id, data) => write([['set', col + '/' + (id || rid()), data]]),
     remove: (col, id) => write([['del', col + '/' + id]]),
     loadSample: () => write(sampleOps()),
+    photo: (id) => photo(id),
+    addPhoto: ({ thumb, full, w, h }) => { const id = rid(); return write([['set', 'gallery/' + id, { thumb, w, h, caption: '', createdAt: Date.now() }], ['set', 'photos/' + id, { data: full }]]); },
+    removePhoto: (id) => write([['del', 'gallery/' + id], ['del', 'photos/' + id]]),
     timetablePlan,
     timetableLoaded: () => isLoaded(),
     loadTimetable: () => write(timetablePlan().map((p) => ['set', 'classes/' + p.id, p.data]).concat([['set', 'settings/timetable', { loaded: '2027' }]])),

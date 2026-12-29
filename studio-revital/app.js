@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   // הדפדפן עלול להחזיק דף ישן עם קוד חדש, ואז חלקים מהאתר לא מופיעים. במקרה כזה מביאים את הדף מחדש, פעם אחת.
-  const VERSION = '11';
+  const VERSION = '12';
   if (document.documentElement.dataset.v !== VERSION) {
     let tried = true;
     try { tried = sessionStorage.getItem('fresh') === VERSION; sessionStorage.setItem('fresh', VERSION); } catch (e) { /* בלי אחסון לא מרעננים, כדי לא להיכנס ללולאה */ }
@@ -232,7 +232,7 @@
 
   function openSettings() {
     const i = info();
-    form('פרטי הסטודיו', field('טלפון / וואטסאפ', 'phone', i.phone, 'type="tel" dir="ltr" maxlength="20"') + field('כתובת', 'address', i.address, 'maxlength="120"')
+    form('פרטי הסטודיו', field('טלפון / וואטסאפ', 'phone', i.phone, 'type="tel" dir="ltr" maxlength="20"') + field('כתובת מלאה, כולל עיר (מציגה מפה באתר)', 'address', i.address, 'maxlength="120"') + area('הוראות הגעה, חניה וכניסה (לא חובה)', 'directions', i.directions, 300)
       + field('שם משתמש באינסטגרם', 'instagram', i.instagram, 'dir="ltr" maxlength="60"') + area('משפט פתיחה באתר', 'about', i.about || ABOUT, 300) + area('מחירים', 'prices', i.prices), 'שמירה', async (v) => {
       Object.keys(v).forEach((n) => { v[n] = v[n].trim(); });
       v.instagram = v.instagram.replace(/^@/, '');
@@ -319,10 +319,105 @@
     $('postList').innerHTML = st.posts.slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 3).map((p) => `<article><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p><time>${new Date(p.createdAt).toLocaleDateString('he-IL')}</time></article>`).join('');
     $('contactBox').innerHTML = [
       i.phone && `<div><h3>טלפון</h3><p><a href="tel:${esc(i.phone.replace(/[^\d+]/g, ''))}" dir="ltr">${esc(i.phone)}</a></p><a class="btn" style="margin-top:10px" target="_blank" rel="noopener" href="${esc(wa(i.phone))}">וואטסאפ</a></div>`,
-      i.address && `<div><h3>כתובת</h3><p><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(i.address)}">${esc(i.address)}</a></p></div>`,
       i.prices && `<div><h3>מחירים</h3><p>${esc(i.prices)}</p></div>`,
       i.instagram && `<div><h3>אינסטגרם</h3><p><a target="_blank" rel="noopener" dir="ltr" href="https://instagram.com/${encodeURIComponent(i.instagram)}">@${esc(i.instagram)}</a></p></div>`,
     ].filter(Boolean).join('') || '<p>פרטי הקשר יתעדכנו בקרוב. בינתיים אפשר לשלוח בקשה דרך מערכת השעות.</p>';
+    renderPlace(i); renderGallery();
+  }
+
+  function renderPlace(i) {
+    const q = encodeURIComponent(i.address || ''), src = `https://www.google.com/maps?q=${q}&hl=he&z=16&output=embed`;
+    $('location').hidden = !i.address;
+    if (!i.address) return;
+    $('address').textContent = i.address; $('directions').textContent = i.directions || '';
+    $('waze').href = `https://waze.com/ul?q=${q}&navigate=yes`;
+    $('gmaps').href = `https://www.google.com/maps/dir/?api=1&destination=${q}`;
+    if ($('map').getAttribute('src') !== src) $('map').src = src; // לא לטעון את המפה מחדש בכל עדכון
+  }
+
+  // ---------- גלריה
+  const MAX_PHOTOS = 60, PAGE = 12;
+  let shown = PAGE, viewing = '', uploading = '';
+  const isImg = (s) => /^data:image\/(jpeg|png|webp);base64,[\w+/=]+$/.test(s || '');
+  const gallery = () => st.gallery.filter((p) => isImg(p.thumb)).sort((a, b) => b.createdAt - a.createdAt);
+  function renderGallery() {
+    const all = gallery(), list = all.slice(0, shown), key = JSON.stringify(list.map((p) => [p.id, p.caption]));
+    $('gallery').hidden = $('navGallery').hidden = !all.length;
+    $('morePhotos').hidden = all.length <= shown;
+    if ($('photos').dataset.key === key) return;
+    $('photos').dataset.key = key;
+    $('photos').innerHTML = list.map((p) => { const r = Math.min(2.2, Math.max(0.6, p.w / p.h || 1)); return `<button data-act="photo" data-id="${esc(p.id)}" style="--r:${r.toFixed(3)}" aria-label="${esc(p.caption || 'תמונה מהסטודיו')}, הגדלה"><img src="${p.thumb}" alt="" loading="lazy">${p.caption ? `<span>${esc(p.caption)}</span>` : ''}</button>`; }).join('');
+  }
+  const viewer = $('viewer'), big = new Map();
+  async function openPhoto(id) {
+    const all = gallery(), p = all.find((x) => x.id === id);
+    if (!p) return;
+    viewing = id;
+    $('viewerImg').src = big.get(id) || p.thumb; $('viewerImg').alt = p.caption || 'תמונה מהסטודיו'; $('viewerText').textContent = p.caption || '';
+    $('viewerImg').style.aspectRatio = `${p.w} / ${p.h}`; $('viewerImg').style.setProperty('--r', p.w / p.h || 1);
+    $('viewerPrev').hidden = $('viewerNext').hidden = all.length < 2;
+    if (!viewer.open) viewer.showModal();
+    if (!big.has(id)) {
+      const full = await S.photo(id).catch(() => '');
+      if (isImg(full)) { big.set(id, full); if (viewing === id) $('viewerImg').src = full; }
+    }
+  }
+  function stepPhoto(n) { const all = gallery(), i = all.findIndex((p) => p.id === viewing); if (all.length) openPhoto(all[(i + n + all.length) % all.length].id); }
+  viewer.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') stepPhoto(1); if (e.key === 'ArrowRight') stepPhoto(-1); });
+  viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+  let touchX = null;
+  viewer.addEventListener('touchstart', (e) => { touchX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  viewer.addEventListener('touchend', (e) => { if (touchX === null) return; const d = e.changedTouches[0].clientX - touchX; if (Math.abs(d) > 50) stepPhoto(d > 0 ? 1 : -1); });
+
+  // הקטנה ל־JPEG. הציור מחדש גם מוחק את פרטי הצילום שבקובץ, כמו מיקום.
+  function shrink(img, side, limit) {
+    const c = document.createElement('canvas');
+    for (let s = side; s > 200; s = Math.round(s * 0.8)) {
+      const k = Math.min(1, s / Math.max(img.naturalWidth, img.naturalHeight));
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [0.84, 0.74, 0.62]) { const d = c.toDataURL('image/jpeg', q); if (d.length <= limit) return { d, w: c.width, h: c.height }; }
+    }
+    throw new Error('too big');
+  }
+  async function readPhoto(file) {
+    const url = URL.createObjectURL(file), img = new Image();
+    try {
+      img.src = url; await img.decode();
+      const full = shrink(img, 1600, 900000), thumb = shrink(img, 640, 80000);
+      return { full: full.d, thumb: thumb.d, w: full.w, h: full.h };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  const showUpload = (t) => { uploading = t; if (!$('manage').hidden) renderManage(); };
+  async function uploadPhotos(files) {
+    const room = MAX_PHOTOS - st.gallery.length, list = files.slice(0, Math.max(0, room));
+    let done = 0, unread = 0, error = files.length > list.length ? `אפשר עד ${MAX_PHOTOS} תמונות בגלריה. ` : '';
+    for (const f of list) {
+      showUpload(`מעלים תמונה ${done + unread + 1} מתוך ${list.length}…`);
+      let p;
+      try { p = await readPhoto(f); } catch (e) { unread++; continue; }
+      try { await S.addPhoto(p); done++; } catch (e) {
+        console.error(e);
+        error += e.code === 'permission-denied' ? RULES : 'ההעלאה נעצרה. בדקו את החיבור ונסו שוב.'; break;
+      }
+    }
+    if (unread) error += `${unread === 1 ? 'קובץ אחד לא נקרא' : unread + ' קבצים לא נקראו'}. אפשר להעלות JPG, PNG או WebP.`;
+    showUpload(''); 
+    if (done) toast(done === 1 ? 'התמונה עלתה לאתר' : `${done} תמונות עלו לאתר`);
+    galleryError = error; if (!$('manage').hidden) renderManage();
+  }
+  const RULES = 'Firebase חוסם את הגלריה. צריך לעדכן שם את כללי האבטחה (Firestore ← Rules) לגרסה החדשה, ואז לרענן כאן. ';
+  let galleryError = '';
+  function pickPhotos() {
+    const f = document.createElement('input');
+    f.type = 'file'; f.multiple = true; f.accept = 'image/jpeg,image/png,image/webp'; f.hidden = true; f.id = 'photoFiles';
+    f.onchange = () => { const l = [...f.files]; f.remove(); if (l.length) uploadPhotos(l); };
+    const old = $('photoFiles'); if (old) old.remove();
+    document.body.append(f); f.click();
+  }
+  function openCaption(id) {
+    const p = byId('gallery', id);
+    form('כיתוב לתמונה', `<img class="cap" src="${p.thumb}" alt="">${field('כיתוב (לא חובה)', 'caption', p.caption, 'maxlength="80"')}`, 'שמירה', async (v) => { const now = byId('gallery', id); if (!now) return 'התמונה כבר נמחקה.'; await S.save('gallery', id, Object.assign(S.body(now), { caption: v.caption.trim() })); dlg.close(); toast('הכיתוב נשמר'); });
   }
 
   // ---------- ניהול
@@ -348,7 +443,8 @@
     leads: ['פניות', () => st.leads.slice().sort((a, b) => b.createdAt - a.createdAt).map((l) => `<div class="item"><div><h3>${esc(l.name)}</h3><p>${[l.phone, l.email].filter(Boolean).map((x) => `<bdi dir="ltr">${esc(x)}</bdi>`).join(', ')}</p>${l.note ? `<p>${esc(l.note)}</p>` : ''}<p class="note">${new Date(l.createdAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}${l.mailedAt ? ', נשלח במייל' : ''}</p></div><div class="row">${l.phone ? `<a class="btn" target="_blank" rel="noopener" href="${esc(wa(l.phone))}">וואטסאפ</a>` : ''}${l.email ? `<a class="btn" href="mailto:${esc(encodeURIComponent(l.email))}">מייל</a>` : ''}${btn('delLead', l.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">עוד אין פניות של אנשים שרוצים אתר.</p>'],
     classes: ['שיעורים', () => `${ttError ? `<p class="err" role="alert">מערכת 2027 לא נטענה. הסיבה: <bdi dir="ltr">${esc(ttError)}</bdi></p>` : ''}<div class="row" style="margin-bottom:16px">${btn('newClass', '', 'שיעור חדש', 'main')}${st.settings.some((x) => x.id === 'timetable') ? '' : btn('timetable', '', 'טעינת מערכת 2027')}${classes().length ? '' : btn('sample', '', 'טעינת מערכת לדוגמה')}</div>${general() ? `<div class="item"><div><h3>הרשמה כללית לסטודיו</h3><p class="note">${open() ? 'פתוחה: כפתור ההרשמה מופיע באתר' : 'סגורה: אי אפשר להירשם לסטודיו דרך האתר'}</p></div>${btn('toggleGeneral', '', open() ? 'סגירת ההרשמה' : 'פתיחת ההרשמה')}</div>` : ''}` + classes().map((k) => `<div class="item"><div><h3>${esc(k.name)}</h3><p>${esc(whenAges(k))}${k.teacher ? ', ' + esc(k.teacher) : ''}</p><p class="note">${k.taken || 0} מתוך ${esc(k.capacity)} מקומות תפוסים${k.signup ? ', הרשמה נפרדת' : ''}</p></div><div class="row">${btn('editClass', k.id, 'עריכה')}${btn('delClass', k.id, 'מחיקה')}</div></div>`).join('')],
     posts: ['הודעות', () => btn('newPost', '', 'הודעה חדשה', 'main') + '<div style="margin-top:16px">' + (st.posts.slice().sort((a, b) => b.createdAt - a.createdAt).map((p) => `<div class="item"><div><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div><div class="row">${btn('editPost', p.id, 'עריכה')}${btn('delPost', p.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">שלוש ההודעות האחרונות מוצגות בראש האתר.</p>') + '</div>'],
-    settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת', i.address], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main') + `<div class="item" style="margin-top:28px"><div><h3>חגים וחופשות</h3><p>${esc(holidays().map((h) => h.name).join(', ')) || 'עוד אין חופשות, ולכן הרשימה לא מופיעה באתר'}</p></div><div class="row">${btn('holidays', '', 'עריכת החופשות')}</div></div><div class="item"><div><h3>מייל על בקשות הרשמה</h3><p>${regMail() ? `נשלח אל <bdi dir="ltr">${esc(regMail())}</bdi>` : 'כבוי. הבקשות מופיעות רק בלשונית "בקשות"'}</p></div><div class="row">${btn('regMail', '', 'שינוי הכתובת')}</div></div>` + `<div class="item"><div><h3>שורת "רוצים אתר?" בתחתית האתר</h3><p>${ways().length ? esc([credit().name, ...ways().map((w) => WAYS[w.type][0] + (w.type === 'leads' ? (leadsMail() ? ' (פניות נשלחות אל ' + leadsMail() + ')' : ' (בלי מייל)') : ': ' + w.value))].filter(Boolean).join(', ')) : 'עוד אין דרכי קשר, ולכן השורה לא מופיעה'}</p></div><div class="row">${btn('credit', '', 'עריכה והוספת דרכי קשר')}</div></div>`; }],
+    gallery: ['גלריה', () => `<div class="row" style="margin-bottom:12px"><button class="main" data-act="pickPhotos" ${uploading ? 'disabled' : ''}>העלאת תמונות</button>${uploading ? `<span role="status">${esc(uploading)}</span>` : ''}</div><p class="note">אפשר לבחור כמה תמונות יחד. הן גלויות לכל מי שנכנס לאתר, אז לפני שמעלים תמונה של ילדים צריך אישור מההורים.</p>${galleryError || st.galleryBlocked ? `<p class="err" role="alert" style="margin-top:12px">${esc(galleryError || RULES)}</p>` : ''}<div class="shots">${gallery().map((p) => `<div><img src="${p.thumb}" alt="${esc(p.caption || 'תמונה בלי כיתוב')}"><p>${esc(p.caption)}</p><div class="row">${btn('caption', p.id, 'כיתוב')}${btn('delPhoto', p.id, 'מחיקה')}</div></div>`).join('') || '<p class="empty">עוד אין תמונות, ולכן הגלריה לא מופיעה באתר.</p>'}</div>`],
+    settings: ['פרטי הסטודיו', () => { const i = info(); return [['טלפון', i.phone], ['כתובת (עם מפה)', i.address], ['הוראות הגעה', i.directions], ['אינסטגרם', i.instagram], ['משפט פתיחה', i.about || ABOUT], ['מחירים', i.prices]].map(([a, b]) => `<div class="item"><div><h3>${a}</h3><p style="white-space:pre-line">${b ? esc(b) : 'עוד לא מולא, ולכן לא מופיע באתר'}</p></div></div>`).join('') + btn('settings', '', 'עריכת הפרטים', 'main') + `<div class="item" style="margin-top:28px"><div><h3>חגים וחופשות</h3><p>${esc(holidays().map((h) => h.name).join(', ')) || 'עוד אין חופשות, ולכן הרשימה לא מופיעה באתר'}</p></div><div class="row">${btn('holidays', '', 'עריכת החופשות')}</div></div><div class="item"><div><h3>מייל על בקשות הרשמה</h3><p>${regMail() ? `נשלח אל <bdi dir="ltr">${esc(regMail())}</bdi>` : 'כבוי. הבקשות מופיעות רק בלשונית "בקשות"'}</p></div><div class="row">${btn('regMail', '', 'שינוי הכתובת')}</div></div>` + `<div class="item"><div><h3>שורת "רוצים אתר?" בתחתית האתר</h3><p>${ways().length ? esc([credit().name, ...ways().map((w) => WAYS[w.type][0] + (w.type === 'leads' ? (leadsMail() ? ' (פניות נשלחות אל ' + leadsMail() + ')' : ' (בלי מייל)') : ': ' + w.value))].filter(Boolean).join(', ')) : 'עוד אין דרכי קשר, ולכן השורה לא מופיעה'}</p></div><div class="row">${btn('credit', '', 'עריכה והוספת דרכי קשר')}</div></div>`; }],
   };
   function renderManage() {
     const m = $('manage');
@@ -366,6 +462,10 @@
   const byId = (col, id) => st[col].find((x) => x.id === id);
   const ACTS = {
     close: () => dlg.close(),
+    photo: openPhoto, photoStep: (n) => stepPhoto(+n), closeViewer: () => viewer.close(),
+    morePhotos: () => { shown += PAGE; renderGallery(); },
+    pickPhotos, caption: openCaption,
+    delPhoto: (id) => ask('מחיקת תמונה', 'התמונה תימחק מהאתר ואי אפשר לשחזר אותה.', 'מחיקה', () => S.removePhoto(id)),
     info: (id) => openInfo(byId('classes', id)),
     register: (id) => openRegister(byId('classes', id)),
     join: (id) => { if (open()) openRegister(open(), id && byId('classes', id)); },
