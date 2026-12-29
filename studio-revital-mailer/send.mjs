@@ -1,6 +1,5 @@
-// שולח למנהלים מייל על מה שהגיע מאתר סטודיו רויטל. רץ ב־GitHub Actions. שני סוגים, כל אחד במייל נפרד:
-//   registrations: בקשות הרשמה שמחכות לאישור. נשלחות ל־private/registrations, ואם לא נקבע שם כלום, ל־private/leads
-//   leads:         פניות מ"רוצים אתר?". נשלחות ל־private/leads
+// שולח למנהלים מייל על פניות מ"רוצים אתר?" באתר סטודיו רויטל, לכתובת שב־private/leads. רץ ב־GitHub Actions.
+// בקשות הרשמה לא נשלחות מכאן: האתר פותח ללקוח הודעת וואטסאפ מוכנה לסטודיו.
 // אחרי שליחה מוצלחת כל מסמך מסומן ב־mailedAt, כדי שלא יישלח פעמיים.
 // ה־repo ציבורי ולכן גם הלוגים: לא מדפיסים כאן כתובות, שמות או טלפונים.
 // משתני סביבה: REVITAL_SERVICE_ACCOUNT, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM (לא חובה).
@@ -13,8 +12,6 @@ import { smtpConfig, explainAuth } from './smtp.mjs';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const env = process.env;
 
-const SITE = 'https://studiorevital.web.app/#manage';
-const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const when = (t) => new Date(t).toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short' });
 const digits = (p) => p.replace(/\D/g, '').replace(/^(972|0)/, '');
 const link = (href, text) => `<a href="${esc(href)}" style="display:inline-block;margin:0 0 8px 8px;padding:10px 18px;border-radius:22px;background:#e8bd55;color:#1a1204;font-weight:bold;text-decoration:none">${text}</a>`;
@@ -30,8 +27,7 @@ async function main() {
   admin.initializeApp(env.FIRESTORE_EMULATOR_HOST ? { projectId: env.GCLOUD_PROJECT } : { credential: admin.credential.cert(parseServiceAccount(env.REVITAL_SERVICE_ACCOUNT)) });
   const db = admin.firestore();
   const smtp = smtpConfig(env), mailer = nodemailer.createTransport(smtp);
-  const address = async (id) => ((await db.doc('private/' + id).get()).data() || {}).email;
-  const leadsTo = await address('leads'), regTo = (await address('registrations')) ?? leadsTo; // מייל ריק = כיבוי בכוונה
+  const leadsTo = ((await db.doc('private/leads').get()).data() || {}).email;
 
   // docs: מסמכים שעוד לא נשלחו. row: מסמך ← { name, phone, email, lines }
   const send = async (label, to, docs, row, one, many, foot) => {
@@ -53,23 +49,10 @@ async function main() {
     console.log(`${label}: נשלחו ${sorted.length}.`);
   };
 
-  const pending = (await db.collection('registrations').where('status', '==', 'pending').get()).docs.filter((d) => !d.data().mailedAt);
-  const classes = pending.length ? Object.fromEntries((await db.collection('classes').get()).docs.map((d) => [d.id, d.data()])) : {};
-  const what = (r) => { const k = classes[r.classId]; return !k || k.general ? r.className : `${k.name}, יום ${DAYS[k.day]} בשעה ${k.time}`; };
-  const jobs = [
-    () => send('בקשות הרשמה', regTo, pending, (r) => ({
-      name: r.studentName, phone: r.phone,
-      lines: [['שם', r.studentName], ['גיל', String(r.age)], ['הורה', r.contactName], ['טלפון', r.phone], ['נרשמים ל', what(r)], ['סוג', r.kind === 'trial' ? 'שיעור ניסיון' : 'הרשמה קבועה'], ['הערה', r.note], ['התקבל', when(r.createdAt)]],
-    }), ['בקשת הרשמה חדשה', (r) => `בקשת הרשמה חדשה: ${r.name}`], 'בקשות הרשמה חדשות', `כדי לאשר: <a href="${SITE}" style="color:#7a5a10">אזור הניהול</a>, בלשונית "בקשות".`),
-    async () => send('פניות לאתר', leadsTo, (await db.collection('leads').where('mailedAt', '==', null).get()).docs, (l) => ({
+  await send('פניות לאתר', leadsTo, (await db.collection('leads').where('mailedAt', '==', null).get()).docs, (l) => ({
       name: l.name, phone: l.phone, email: l.email,
       lines: [['שם', l.name], ['טלפון', l.phone], ['מייל', l.email], ['מה צריך', l.note], ['התקבל', when(l.createdAt)]],
-    }), ['פנייה חדשה לאתר', (l) => `פנייה חדשה: ${l.name} רוצה אתר`], 'פניות חדשות לאתר', 'נשלח מהטופס "רוצים אתר?" באתר סטודיו רויטל. כל הפניות נמצאות גם באזור הניהול, בלשונית "פניות".'),
-  ];
-  // תקלה באחד לא עוצרת את השני
-  let failed;
-  for (const job of jobs) await job().catch((e) => { failed = e; });
-  if (failed) throw failed;
+    }), ['פנייה חדשה לאתר', (l) => `פנייה חדשה: ${l.name} רוצה אתר`], 'פניות חדשות לאתר', 'נשלח מהטופס "רוצים אתר?" באתר סטודיו רויטל. כל הפניות נמצאות גם באזור הניהול, בלשונית "פניות".');
   await db.doc('private/mailer').set({ okAt: Date.now() }); // סימן חיים: בלעדיו אזור הניהול מזהיר שהמיילים נעצרו
 }
 const HINTS = { EDNS: 'SMTP_HOST שגוי.', ESOCKET: 'אין חיבור לשרת המייל. בודקים את SMTP_HOST ואת SMTP_PORT.', ECONNECTION: 'אין חיבור לשרת המייל. בודקים את SMTP_HOST ואת SMTP_PORT.', EENVELOPE: 'כתובת השולח או הנמען לא תקינה.' };
