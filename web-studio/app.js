@@ -70,7 +70,7 @@
     <div class="m-row">${many(k.row, ([a, b]) => `<div><b>${a}</b>${b}</div>`)}</div></div>`;
   function draw() {
     const name = typed() || kind.name;
-    $('big').innerHTML = $('small').innerHTML = mini(kind, name);
+    $('big').innerHTML = mini(kind, name);
     $('url').textContent = 'www.' + (name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'האתר-שלכם') + '.co.il';
     $('stage').setAttribute('aria-label', `דוגמה לאתר בתחום ${kind.label} בשם ${name}`);
   }
