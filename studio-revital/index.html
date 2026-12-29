@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="he" dir="rtl" data-v="11">
+<html lang="he" dir="rtl" data-v="12">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Rubik:wght@600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <p id="demo" class="demo" hidden>גרסת הדגמה: השיעורים הם דוגמה, והנתונים נשמרים רק בדפדפן הזה.</p>
@@ -21,7 +21,8 @@
     <a href="#home" class="logo"><img src="wordmark.svg" alt="סטודיו רויטל" width="122" height="46"></a>
     <nav aria-label="ראשי">
       <a href="#schedule">מערכת שעות</a>
-      <a href="#styles">סגנונות</a>
+      <a href="#gallery" id="navGallery" hidden>גלריה</a>
+      <a href="#styles" class="extra">סגנונות</a>
       <a href="#contact">יצירת קשר</a>
     </nav>
   </header>
@@ -62,6 +63,14 @@
 
     <section id="styles" class="band styles"><h2>מה רוקדים כאן</h2><div id="styleList"></div></section>
 
+    <section id="gallery" class="band" hidden><h2>גלריה</h2><div id="photos" class="photos"></div><button id="morePhotos" data-act="morePhotos" hidden>עוד תמונות</button></section>
+
+    <section id="location" class="band" hidden><div class="place">
+      <div><h2>איפה אנחנו</h2><p id="address"></p><p id="directions"></p>
+        <div class="row"><a id="waze" class="btn" target="_blank" rel="noopener">ניווט ב־Waze</a><a id="gmaps" class="btn ghost" target="_blank" rel="noopener">Google Maps</a></div></div>
+      <div class="map"><iframe id="map" title="מפה: מיקום הסטודיו" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>
+    </div></section>
+
     <section id="contact" class="band contact"><div class="cols"><div><h2>יצירת קשר</h2><div id="contactBox"></div></div>
       <svg class="dancer" viewBox="0 0 640 660" role="img" aria-label="איור של רקדנית בתנוחת ערבסק">
         <circle cx="330" cy="300" r="280" fill="var(--spot)"/>
@@ -93,10 +102,12 @@
   </button>
 
   <dialog id="dlg"></dialog>
+  <dialog id="viewer" aria-label="תמונה מהגלריה"><img id="viewerImg" alt=""><p id="viewerText"></p>
+    <button id="viewerPrev" data-act="photoStep" data-id="-1" aria-label="התמונה הקודמת">›</button><button id="viewerNext" data-act="photoStep" data-id="1" aria-label="התמונה הבאה">‹</button><button id="viewerClose" data-act="closeViewer" aria-label="סגירה">✕</button></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=11"></script>
-  <script src="data.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="config.js?v=12"></script>
+  <script src="data.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
