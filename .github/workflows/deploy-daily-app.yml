@@ -1,12 +1,13 @@
 name: Deploy daily-app website
 
-# מעלה ל־GitHub Pages בכל עדכון של main: daily-app בכתובת הראשית, store-app בכתובת /store/, ובכתובת /revital/ הפניה לכתובת החדשה של סטודיו רויטל
+# מעלה ל־GitHub Pages בכל עדכון של main: daily-app בכתובת הראשית, store-app בכתובת /store/, web-studio בכתובת /sites/, ובכתובת /revital/ הפניה לכתובת החדשה של סטודיו רויטל
 on:
   push:
     branches: [main]
     paths:
       - 'daily-app/**'
       - 'store-app/**'
+      - 'web-studio/**'
       - 'studio-revital-moved/**'
       - '.github/workflows/deploy-daily-app.yml'
   workflow_dispatch:
@@ -36,6 +37,9 @@ jobs:
           mkdir -p _site/store
           cp -r store-app/. _site/store/
           rm -f _site/store/README.md _site/store/firestore.rules
+          mkdir -p _site/sites
+          cp -r web-studio/. _site/sites/
+          rm -f _site/sites/README.md
           mkdir -p _site/revital
           cp -r studio-revital-moved/. _site/revital/
       - uses: actions/upload-pages-artifact@v3
