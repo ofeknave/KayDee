@@ -15,8 +15,9 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Frank+Ruhl+Libre:wght@500;700&family=Fredoka:wght@600&family=Kanit:ital,wght@1,800&family=Noto+Sans+Hebrew:wght@900&family=Secular+One&family=Suez+One&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Bellefair&family=Frank+Ruhl+Libre:wght@500&family=Heebo:wght@400;600;800&family=IBM+Plex+Sans+Hebrew:wght@400;600&family=Kanit:ital,wght@1,800&family=Noto+Serif+Hebrew:wght@500&display=swap">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="demos.css">
 </head>
 <body>
 <a class="skip" href="#main">דילוג לתוכן</a>
@@ -67,18 +68,24 @@
   </section>
 
   <section class="band try" id="try">
+    <div class="head"><h2>איך האתר שלכם יכול להיראות</h2><p>כתבו שם ובחרו תחום. כל דוגמה היא אתר שלם שאפשר לפתוח ולגלול בו, והאתר שלכם מעוצב במיוחד עבורכם.</p></div>
     <div class="say">
-      <h2>איך האתר שלכם יכול להיראות</h2>
-      <p>כתבו שם ובחרו תחום, והדוגמה תשתנה בהתאם. האתר עצמו מעוצב במיוחד עבורכם.</p>
-      <label for="bizName">שם העסק או האירוע</label>
-      <input id="bizName" maxlength="22" autocomplete="off" placeholder="למשל: הקפה של דנה">
+      <div><label for="bizName">שם העסק או האירוע</label><input id="bizName" maxlength="22" autocomplete="off" placeholder="למשל: הקפה של דנה"></div>
       <fieldset><legend>תחום</legend><div id="kinds" class="kinds"></div></fieldset>
-      <a class="pill" id="wantThis" href="#contact">התחלה מהדוגמה הזאת</a>
     </div>
-    <div role="img" id="stage" aria-label="דוגמה לאתר">
-      <div class="win" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span id="url"></span></div><div class="frame" id="big"></div></div>
+    <div class="stage">
+      <div class="win" inert aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span id="url"></span></div><div class="view"><div class="site" id="big"></div></div></div>
+      <div class="cell" inert aria-hidden="true"><div class="view"><div class="site" id="small"></div></div></div>
+      <button id="openDemo"></button>
     </div>
+    <div class="row"><a class="pill" id="wantThis" href="#contact">התחלה מהדוגמה הזאת</a><button class="sq" onclick="document.getElementById('openDemo').click()">לפתיחה במסך מלא</button></div>
+    <p class="fine">השמות, המחירים והשעות בדוגמאות הם להמחשה. צילומים: Unsplash.</p>
   </section>
+
+  <dialog id="full" aria-label="דוגמה לאתר במסך מלא">
+    <div class="fbar"><button class="sq" id="closeDemo">חזרה</button><span>דוגמה להמחשה</span><button class="pill" id="wantFull">רוצים אתר כזה</button></div>
+    <div class="site" id="live" tabindex="-1"></div>
+  </dialog>
 
   <section class="band services" id="services">
     <div class="head"><h2>שירותים</h2><p>לוחצים על שירות כדי לפתוח פנייה עליו.</p></div>
@@ -131,6 +138,7 @@
 
 <footer class="band"><b data-name>KayDee</b><span>בניית אתרים לעסקים ולאנשים פרטיים</span><nav aria-label="תחתון"><a href="#works">עבודות</a><a href="#services">שירותים</a><a href="#faq">שאלות</a><a href="#top">חזרה למעלה</a></nav></footer>
 <script src="config.js"></script>
+<script src="demos.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
