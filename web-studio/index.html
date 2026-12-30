@@ -113,6 +113,8 @@
     <form id="form" class="panel">
       <h2>נתחיל בשיחה קצרה</h2><p>מלאו כמה פרטים, ונחזור אליכם עם הצעת מחיר.</p>
       <label for="fName">השם שלכם</label><input id="fName" required maxlength="60" autocomplete="name">
+      <label for="fPhone">מספר טלפון</label><input id="fPhone" type="tel" required maxlength="20" autocomplete="tel" inputmode="tel" dir="ltr" style="text-align:right" placeholder="050-1234567">
+      <input id="fSite" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
       <label for="fType">מה בונים</label><select id="fType"></select>
       <label for="fNote">כמה מילים על האתר</label><textarea id="fNote" rows="4" maxlength="600" placeholder="מה העסק עושה ומה חשוב שיהיה באתר"></textarea>
       <div class="row" id="send"></div>
@@ -121,7 +123,7 @@
     <div class="chat">
       <p class="fine">ההודעה שתישלח</p>
       <p class="bubble" id="bubble"></p>
-      <p class="fine">הפרטים לא נשמרים באתר. לוחצים על שליחה, וההודעה נפתחת אצלכם מוכנה.</p>
+      <p class="fine">במייל הפנייה נשלחת אלינו מיד. בוואטסאפ ההודעה נפתחת אצלכם מוכנה, ונשאר ללחוץ על שליחה. הפרטים משמשים רק כדי לחזור אליכם.</p>
       <div id="direct" class="direct"></div>
     </div>
   </section>

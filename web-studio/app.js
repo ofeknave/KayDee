@@ -88,6 +88,7 @@
   const message = () => [
     `היי, ${$('fName').value.trim() ? 'שמי ' + $('fName').value.trim() + '. ' : ''}הגעתי דרך האתר של ${brand}.`,
     $('fType').value === 'עוד לא יודעים' ? 'אשמח לעזרה בבחירת האתר שמתאים לי.' : `מה צריך: ${$('fType').value}.`, about, $('fNote').value.trim(),
+    $('fPhone').value.trim() && `הטלפון שלי: ${$('fPhone').value.trim()}`,
   ].filter(Boolean).join('\n');
   const preview = () => { $('bubble').textContent = message(); };
   const choose = (type, extra) => { $('fType').value = type; about = extra || ''; preview(); };
@@ -107,13 +108,43 @@
   const intl = (n) => '972' + String(n).replace(/\D/g, '').replace(/^(972|0)/, '');
   const ways = [];
   if (cfg.WHATSAPP) ways.push(['wa', 'שליחה בוואטסאפ', () => `https://wa.me/${intl(cfg.WHATSAPP)}?text=${encodeURIComponent(message())}`]);
-  if (cfg.EMAIL) ways.push(['mail', 'שליחה במייל', () => `mailto:${cfg.EMAIL}?subject=${encodeURIComponent('פנייה מהאתר')}&body=${encodeURIComponent(message())}`]);
+  if (cfg.MAILER) ways.push(['mail', 'שליחה במייל']);
   $('send').innerHTML = many(ways.length ? ways : [['none', 'שליחה']], ([id, t], i) => `<button class="${i ? 'sq' : 'pill'}" value="${id}">${t}</button>`);
+
+  // מספר טלפון: ספרות, רווחים, מקפים ו־+, בין 9 ל־15 ספרות
+  const phoneOk = (v) => /^[\d\s()+-]+$/.test(v) && /^\d{9,15}$/.test(v.replace(/\D/g, ''));
+  const checkPhone = () => { const v = $('fPhone').value.trim(); $('fPhone').setCustomValidity(!v || phoneOk(v) ? '' : 'מספר הטלפון לא תקין. למשל: 050-1234567'); };
+  $('fPhone').addEventListener('input', checkPhone);
+
+  // שליחה במייל: הפרטים נשלחים ברקע לשולח המיילים (web-studio-mailer), והלקוח נשאר באתר
+  let sending = false;
+  async function sendMail() {
+    if (sending) return;
+    sending = true;
+    const buttons = [...$('send').children];
+    buttons.forEach((b) => { b.disabled = true; });
+    $('formMsg').textContent = 'שולחים...';
+    try {
+      const r = await fetch(cfg.MAILER, {
+        method: 'POST', // text/plain כדי שהדפדפן לא ישלח בקשת OPTIONS, ש־Apps Script לא עונה עליה
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ name: $('fName').value.trim(), phone: $('fPhone').value.trim(), type: $('fType').value, about, note: $('fNote').value.trim(), site: $('fSite').value }),
+      });
+      if (!(await r.json()).ok) throw new Error('mailer');
+      $('form').reset(); about = ''; preview();
+      $('formMsg').textContent = 'הפנייה נשלחה. נחזור אליכם בהקדם.';
+    } catch (err) {
+      $('formMsg').textContent = 'הפנייה לא נשלחה. אפשר לנסות שוב' + (cfg.WHATSAPP ? ' או לשלוח בוואטסאפ.' : '.');
+    }
+    buttons.forEach((b) => { b.disabled = false; });
+    sending = false;
+  }
   $('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const way = ways.find((w) => w[0] === (e.submitter && e.submitter.value)) || ways[0];
     if (!way) { $('formMsg').textContent = 'ההודעה לא נשלחה: עוד לא הוגדר מספר וואטסאפ או מייל לקבלת פניות.'; return; }
-    Object.assign(document.createElement('a'), { href: way[2](), target: way[0] === 'mail' ? '' : '_blank', rel: 'noopener' }).click();
+    if (way[0] === 'mail') { sendMail(); return; }
+    Object.assign(document.createElement('a'), { href: way[2](), target: '_blank', rel: 'noopener' }).click();
     $('formMsg').textContent = 'ההודעה מוכנה. נשאר רק ללחוץ על שליחה.';
   });
   $('direct').innerHTML = [
