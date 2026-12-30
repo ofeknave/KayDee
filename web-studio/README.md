@@ -16,3 +16,5 @@ cd web-studio && python3 -m http.server 8080
 ## העלאה לאוויר
 
 כל עדכון ב־main עולה ל־https://ofeknave.github.io/KayDee/sites/ דרך `.github/workflows/deploy-daily-app.yml`.
+
+ל־Firebase Hosting (https://kaydee.web.app) מעלה `.github/workflows/kaydee-hosting.yml`, אחרי שמגדירים ב־GitHub את ה־Secret בשם `KAYDEE_SERVICE_ACCOUNT` (תוכן קובץ ה־JSON מ־Firebase: Project settings → Service accounts → Generate new private key).
