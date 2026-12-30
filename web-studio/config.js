@@ -9,7 +9,7 @@
  */
 window.SITE = {
   BUSINESS_NAME: 'KayDee',
-  WHATSAPP: '',
+  WHATSAPP: '058-7822235',
   PHONE: '',
   EMAIL: '',
 };
