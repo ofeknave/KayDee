@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KayDee בניית אתרים</title>
+  <meta name="claude:search" content="Hebrew marketing website for a small web design studio that builds sites for businesses and private people. Near-black, game-like look: a glowing thermal silhouette, a slanted wordmark, a white pill button that opens a glass system notification, and thin cyan panels. Visitors see past work, try a live sample site for their trade, and compose an enquiry message. Right-to-left.">
+  <meta name="description" content="בניית אתרים לעסקים ולאנשים פרטיים: אתרי תדמית, דפי נחיתה, חנויות, מערכות ניהול ואתרים לאירועים. כותבים את שם העסק ורואים דוגמה מיד.">
+  <meta property="og:title" content="KayDee, בניית אתרים לעסקים ולאנשים פרטיים">
+  <meta property="og:description" content="עיצוב, פיתוח והעלאה לאוויר של אתרים ומערכות ניהול בעברית.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="he_IL">
+  <meta property="og:image" content="https://ofeknave.github.io/KayDee/sites/og.jpg">
+  <meta name="theme-color" content="#08090b">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Frank+Ruhl+Libre:wght@500;700&family=Fredoka:wght@600&family=Kanit:ital,wght@1,800&family=Noto+Sans+Hebrew:wght@900&family=Secular+One&family=Suez+One&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">דילוג לתוכן</a>
+<header class="band top">
+  <a class="logo" href="#top"><img src="icon.svg" alt="" width="36" height="36"><b data-name>KayDee</b></a>
+  <nav aria-label="ראשי"><a href="#works">עבודות</a><a href="#services">שירותים</a><a href="#process">תהליך</a><a href="#faq">שאלות</a></nav>
+  <a class="sq" href="#contact">יצירת קשר</a>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div>
+      <p class="mark" data-name dir="ltr">KayDee</p>
+      <h1>בניית אתרים לעסקים ולאנשים פרטיים</h1>
+    </div>
+    <div class="go">
+      <button class="pill" id="start">מתחילים <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l-7 7 7 7M20 5l-7 7 7 7"/></svg></button>
+      <a href="#works">לעבודות שלנו</a>
+    </div>
+  </section>
+
+  <dialog id="note" class="panel" aria-labelledby="noteT">
+    <h2 id="noteT"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6.5v7M12 17v.2"/></svg>הודעה</h2>
+    <p class="inner">קיבלתם הזמנה לפתוח <b>אתר משלכם</b>.<br>בשביל מי בונים אותו?</p>
+    <div class="row"><button class="sq" data-start="אתר תדמית">לעסק</button><button class="sq" data-start="אתר אישי">לאדם פרטי</button></div>
+    <button class="later" data-close>לא עכשיו</button>
+  </dialog>
+
+  <section class="band works" id="works">
+    <div class="head"><h2>עבודות נבחרות</h2><p>אתר לסטודיו למחול, מערכת לצוות חנות ואפליקציה לשימוש אישי.</p></div>
+    <article class="work wide">
+      <div class="duo">
+        <div class="laptop"><img src="works/revital.jpg" width="1920" height="1200" alt="דף הבית של סטודיו רויטל במחשב"></div>
+        <div class="phone"><img src="works/revital-phone.jpg" width="780" height="1560" alt="האתר של סטודיו רויטל בטלפון"></div>
+      </div>
+      <div><p class="kind">אתר ומערכת הרשמה</p><h3>סטודיו רויטל</h3><p>אתר לסטודיו למחול, עם אזור ניהול שבו הסטודיו מעדכן הכול לבד.</p>
+        <ul><li>מערכת שעות עם סינון לפי סגנון וגיל</li><li>הרשמה שמגיעה בוואטסאפ</li><li>ניהול תלמידים, נוכחות והודעות</li><li>גלריה ומפת הגעה</li></ul>
+        <a class="sq more" href="https://studiorevital.web.app" target="_blank" rel="noopener">לאתר</a></div>
+    </article>
+    <div class="pair">
+      <article class="work"><div class="crop dark"><img src="works/store.jpg" width="780" height="1560" loading="lazy" alt="מסך תאי מדידה: תאים תפוסים באדום עם טיימר, ותאים פנויים"></div>
+        <div><p class="kind">מערכת ניהול</p><h3>ניהול חנויות בגדים</h3><p>הצוות רואה מהטלפון אילו תאי מדידה תפוסים, מי עומד איפה במשמרת, ומתכתב בצ'אט של הסניף.</p></div></article>
+      <article class="work"><div class="crop"><img src="works/daily.jpg" width="780" height="1560" loading="lazy" alt="מסך הבית של היום שלי: קלוריות, הרגלים, מים, לוח שנה ומשימות"></div>
+        <div><p class="kind">אפליקציה אישית</p><h3>היום שלי</h3><p>משימות, הרגלים, קלוריות, מים ולוח שנה עברי במקום אחד, ישר מהדפדפן.</p>
+          <a class="sq more" href="https://ofeknave.github.io/KayDee/" target="_blank" rel="noopener">לאפליקציה</a></div></article>
+    </div>
+    <p class="fine">הנתונים בצילומי המסך הם לדוגמה.</p>
+  </section>
+
+  <section class="band try" id="try">
+    <div class="say">
+      <h2>איך האתר שלכם יכול להיראות</h2>
+      <p>כתבו שם ובחרו תחום, והדוגמה תשתנה בהתאם. האתר עצמו מעוצב במיוחד עבורכם.</p>
+      <label for="bizName">שם העסק או האירוע</label>
+      <input id="bizName" maxlength="22" autocomplete="off" placeholder="למשל: הקפה של דנה">
+      <fieldset><legend>תחום</legend><div id="kinds" class="kinds"></div></fieldset>
+      <a class="pill" id="wantThis" href="#contact">התחלה מהדוגמה הזאת</a>
+    </div>
+    <div role="img" id="stage" aria-label="דוגמה לאתר">
+      <div class="win" aria-hidden="true"><div class="bar"><i></i><i></i><i></i><span id="url"></span></div><div class="frame" id="big"></div></div>
+    </div>
+  </section>
+
+  <section class="band services" id="services">
+    <div class="head"><h2>שירותים</h2><p>לוחצים על שירות כדי לפתוח פנייה עליו.</p></div>
+    <div class="cols" id="serviceCols"></div>
+  </section>
+
+  <section class="band process" id="process">
+    <div class="head"><h2>תהליך העבודה</h2><p>מהשיחה הראשונה ועד אתר באוויר.</p></div>
+    <ol>
+      <li><h3>מדברים</h3><p>מה העסק עושה, מי הלקוחות ומה הם צריכים לעשות באתר. אחרי השיחה מקבלים הצעת מחיר כתובה.</p></li>
+      <li><h3>רואים עיצוב</h3><p>מקבלים קישור לעמוד הראשון, פותחים אותו בטלפון ואומרים מה לשנות.</p></li>
+      <li><h3>בונים</h3><p>משלימים את שאר העמודים, הטפסים והחיבורים. אפשר לעקוב באותו קישור.</p></li>
+      <li><h3>עולים לאוויר</h3><p>מחברים את הכתובת שלכם, בודקים בטלפון ובמחשב ומראים לכם איך מעדכנים.</p></li>
+    </ol>
+    <div class="inc"><h3>כלול בכל אתר</h3>
+      <ul><li>התאמה מלאה לטלפון</li><li>עברית מימין לשמאל</li><li>כפתור וואטסאפ וחיוג</li><li>חיבור מאובטח (https)</li><li>כותרות ותיאורים לגוגל</li><li>טעינה מהירה</li></ul></div>
+  </section>
+
+  <section class="band faq" id="faq">
+    <h2>שאלות נפוצות</h2>
+    <div>
+      <details open><summary>כמה עולה אתר?</summary><p>המחיר תלוי בגודל ובמה שהאתר צריך לעשות. דף אחד עולה פחות מחנות או ממערכת עם כניסת משתמשים. אחרי שיחה קצרה מקבלים הצעה כתובה, ומתחילים רק אם היא מתאימה לכם.</p></details>
+      <details><summary>כמה זמן זה לוקח?</summary><p>תלוי בהיקף, ובעיקר במתי התמונות והטקסטים מוכנים. את לוח הזמנים קובעים יחד, והוא נכתב בהצעה.</p></details>
+      <details><summary>מה צריך להכין?</summary><p>שם, כמה משפטים על העסק ותמונות אם יש. לוגו עוזר, אבל אפשר להתחיל גם בלעדיו.</p></details>
+      <details><summary>אפשר לעדכן את האתר לבד?</summary><p>כן, אם מבקשים את זה מראש. בונים אזור ניהול שבו משנים טקסטים, תמונות, מחירים או שעות, כמו באתר של סטודיו רויטל.</p></details>
+      <details><summary>של מי הכתובת של האתר?</summary><p>שלכם. הדומיין נרשם על שמכם. יש עליו תשלום שנתי לחברת הדומיינים, והוא לא חלק ממחיר הבנייה.</p></details>
+      <details><summary>כבר יש לי אתר ישן. מה עושים?</summary><p>שלחו את הקישור. לפעמים מספיק לתקן ולעצב מחדש, ולפעמים עדיף לבנות מהתחלה ולהעביר את התוכן.</p></details>
+    </div>
+  </section>
+
+  <section class="band contact" id="contact">
+    <form id="form" class="panel">
+      <h2>נתחיל בשיחה קצרה</h2><p>מלאו כמה פרטים, ונחזור אליכם עם הצעת מחיר.</p>
+      <label for="fName">השם שלכם</label><input id="fName" required maxlength="60" autocomplete="name">
+      <label for="fType">מה בונים</label><select id="fType"></select>
+      <label for="fNote">כמה מילים על האתר</label><textarea id="fNote" rows="4" maxlength="600" placeholder="מה העסק עושה ומה חשוב שיהיה באתר"></textarea>
+      <div class="row" id="send"></div>
+      <p id="formMsg" role="status"></p>
+    </form>
+    <div class="chat">
+      <p class="fine">ההודעה שתישלח</p>
+      <p class="bubble" id="bubble"></p>
+      <p class="fine">הפרטים לא נשמרים באתר. לוחצים על שליחה, וההודעה נפתחת אצלכם מוכנה.</p>
+      <div id="direct" class="direct"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="band"><b data-name>KayDee</b><span>בניית אתרים לעסקים ולאנשים פרטיים</span><nav aria-label="תחתון"><a href="#works">עבודות</a><a href="#services">שירותים</a><a href="#faq">שאלות</a><a href="#top">חזרה למעלה</a></nav></footer>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
