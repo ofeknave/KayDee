@@ -1,6 +1,6 @@
-// מעלה את studio-revital/ ל־Firebase Hosting, לכתובת https://<SITE_ID>.web.app. רץ ב־GitHub Actions.
+// מעלה אתר סטטי (SITE_DIR, ברירת מחדל studio-revital) ל־Firebase Hosting, לכתובת https://<SITE_ID>.web.app. רץ ב־GitHub Actions.
 // יוצר את האתר ב־Firebase אם הוא עוד לא קיים, ובסוף בודק שהכתובת מגישה את הגרסה שהועלתה.
-// משתני סביבה: REVITAL_SERVICE_ACCOUNT, SITE_ID, CHECK_NAMES (לא חובה). לבדיקות: HOSTING_API, TEST_TOKEN, SKIP_CHECK.
+// משתני סביבה: REVITAL_SERVICE_ACCOUNT או KAYDEE_SERVICE_ACCOUNT, SITE_ID, SITE_DIR (לא חובה), CHECK_NAMES (לא חובה). לבדיקות: HOSTING_API, TEST_TOKEN, SKIP_CHECK.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -9,11 +9,12 @@ import admin from 'firebase-admin';
 import { parseServiceAccount } from './service-account.mjs';
 
 const env = process.env, SITE = env.SITE_ID, API = env.HOSTING_API || 'https://firebasehosting.googleapis.com/v1beta1/';
-const ROOT = fileURLToPath(new URL('../studio-revital/', import.meta.url));
+const ROOT = fileURLToPath(new URL(`../${env.SITE_DIR || 'studio-revital'}/`, import.meta.url));
 const SKIP = /^(README\.md|firestore\.rules|brand\/)/; // לא חלק מהאתר
 
 async function main() {
-  const sa = parseServiceAccount(env.REVITAL_SERVICE_ACCOUNT);
+  const secret = env.KAYDEE_SERVICE_ACCOUNT ? 'KAYDEE_SERVICE_ACCOUNT' : 'REVITAL_SERVICE_ACCOUNT';
+  const sa = parseServiceAccount(env[secret], secret);
   const token = env.TEST_TOKEN || (await admin.credential.cert(sa).getAccessToken()).access_token;
   const call = async (method, path, body) => {
     const r = await fetch(API + path, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
