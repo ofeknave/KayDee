@@ -11,5 +11,5 @@ window.SITE = {
   BUSINESS_NAME: 'KayDee',
   WHATSAPP: '058-7822235',
   PHONE: '',
-  EMAIL: '',
+  EMAIL: 'nave.ofek18@gmail.com',
 };
