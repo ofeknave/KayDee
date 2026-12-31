@@ -108,9 +108,45 @@
   const setType = (type) => { $('fType').value = type; if ($('fType').selectedIndex < 0) $('fType').value = UNSURE; };
   const intl = (n) => '972' + String(n).replace(/\D/g, '').replace(/^(972|0)/, '');
   let about = '';
+  // ---------- קוד קופון: נבדק מול Firestore, ונכנס לפנייה רק אם הוא קיים, פעיל ובתוקף
+  let coupon = null, checking = Promise.resolve(), codeTimer, trial = null;
+  const cleanCode = (v) => String(v || '').normalize('NFC').replace(/\s/g, '').toUpperCase();
+  const couponLine = () => coupon.code + (coupon.gives ? ': ' + coupon.gives : '');
+  async function findCode(code) {
+    if (!/^[\p{L}\p{N}-]{2,20}$/u.test(code)) return null;
+    let c;
+    if (trial) c = trial.find((x) => x.code === code); // תצוגה מקדימה בניהול: גם קודים שעוד לא פורסמו
+    else {
+      const r = await fetch(DOCS + 'coupons/' + encodeURIComponent(code), { cache: 'no-store' });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error('coupon ' + r.status);
+      const f = (await r.json()).fields;
+      c = { on: f.on.booleanValue, gives: f.gives.stringValue, until: f.until.stringValue };
+    }
+    return c && c.on && (!c.until || today() <= c.until) ? { code, gives: c.gives } : null;
+  }
+  const codeSays = (text, bad) => { $('codeMsg').textContent = text; $('codeMsg').classList.toggle('bad', !!bad); };
+  const clearCode = () => { clearTimeout(codeTimer); coupon = null; $('fCode').setCustomValidity(''); codeSays(''); };
+  function checkCode() {
+    clearCode();
+    const code = cleanCode($('fCode').value), same = () => cleanCode($('fCode').value) === code;
+    preview();
+    if (!code) return checking = Promise.resolve();
+    codeSays('בודקים את הקוד...');
+    return checking = findCode(code).then((c) => {
+      if (!same()) return;
+      coupon = c;
+      if (c) codeSays('הקוד הופעל. ' + couponLine());
+      else { codeSays('הקוד לא נכון או שכבר לא בתוקף.', true); $('fCode').setCustomValidity('הקוד לא נכון. אפשר לתקן אותו, או למחוק ולשלוח בלעדיו.'); }
+      preview();
+    }, () => { if (same()) codeSays('לא הצלחנו לבדוק את הקוד, ולכן הוא לא ייכנס לפנייה. אפשר לנסות שוב.', true); });
+  }
+  $('fCode').addEventListener('input', () => { clearCode(); checking = new Promise((done) => { codeTimer = setTimeout(() => checkCode().then(done), 450); }); });
+  $('fCode').addEventListener('change', checkCode);
   const message = () => [
     `היי, ${$('fName').value.trim() ? 'שמי ' + $('fName').value.trim() + '. ' : ''}הגעתי דרך האתר של ${C.name}.`,
     $('fType').value === UNSURE ? 'אשמח לעזרה בבחירת האתר שמתאים לי.' : `מה צריך: ${$('fType').value}.`, about, $('fNote').value.trim(),
+    coupon && `השתמשתי בקוד קופון ${couponLine()}`,
     $('fPhone').value.trim() && `הטלפון שלי: ${$('fPhone').value.trim()}`,
   ].filter(Boolean).join('\n');
   const preview = () => { $('bubble').textContent = message(); };
@@ -146,10 +182,10 @@
       const r = await fetch(cfg.MAILER, {
         method: 'POST', // text/plain כדי שהדפדפן לא ישלח בקשת OPTIONS, ש־Apps Script לא עונה עליה
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ name: $('fName').value.trim(), phone: $('fPhone').value.trim(), type: $('fType').value, about, note: $('fNote').value.trim(), site: $('fSite').value }),
+        body: JSON.stringify({ name: $('fName').value.trim(), phone: $('fPhone').value.trim(), type: $('fType').value, about, coupon: coupon ? couponLine() : '', note: $('fNote').value.trim(), site: $('fSite').value }),
       });
       if (!(await r.json()).ok) throw new Error('mailer');
-      $('form').reset(); about = ''; preview();
+      $('form').reset(); about = ''; clearCode(); preview();
       $('formMsg').textContent = 'הפנייה נשלחה. נחזור אליכם בהקדם.';
     } catch (err) {
       $('formMsg').textContent = 'הפנייה לא נשלחה. אפשר לנסות שוב' + (C.whatsapp ? ' או לשלוח בוואטסאפ.' : '.');
@@ -157,10 +193,16 @@
     buttons.forEach((b) => { b.disabled = false; });
     sending = false;
   }
-  $('form').addEventListener('submit', (e) => {
+  let holding = false;
+  $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (holding) return;
     const way = ways.find((w) => w[0] === (e.submitter && e.submitter.value)) || ways[0];
     if (!way) { $('formMsg').textContent = 'ההודעה לא נשלחה: עוד לא הוגדר מספר וואטסאפ או מייל לקבלת פניות.'; return; }
+    if (cleanCode($('fCode').value) && !coupon) { // הקוד עוד בבדיקה
+      holding = true; await checkCode(); holding = false;
+      if (!$('form').reportValidity()) return;
+    }
     if (way[0] === 'mail') { sendMail(); return; }
     Object.assign(document.createElement('a'), { href: `https://wa.me/${intl(C.whatsapp)}?text=${encodeURIComponent(message())}`, target: '_blank', rel: 'noopener' }).click();
     $('formMsg').textContent = 'ההודעה מוכנה. נשאר רק ללחוץ על שליחה.';
@@ -173,8 +215,9 @@
   // מודעה ששונתה נחשבת חדשה, ומוצגת גם למי שכבר ראה את הקודמת
   const adKey = (a) => JSON.stringify([a.title, a.text, a.image, a.button, a.target, a.url]);
   const adSeen = (a) => { const s = parse(store('site-promo')); return !!s && s.key === adKey(a) && (a.every === 'once' || (a.every === 'day' && s.day === today())); };
-  function fillAd(a, src) {
-    const url = a.target === 'url' ? link(a.url) : a.target === 'whatsapp' ? C.whatsapp && `https://wa.me/${intl(C.whatsapp)}` : '#contact';
+  function fillAd(a, src, code) {
+    const text = code ? '?text=' + encodeURIComponent(`היי, הגעתי דרך האתר של ${C.name}.\nהשתמשתי בקוד קופון ${code.code}${code.gives ? ': ' + code.gives : ''}`) : '';
+    const url = a.target === 'url' ? link(a.url) : a.target === 'whatsapp' ? C.whatsapp && `https://wa.me/${intl(C.whatsapp)}${text}` : '#contact';
     $('promoTitle').textContent = a.title; $('promoTitle').hidden = !a.title;
     $('promoText').textContent = a.text; $('promoText').hidden = !a.text;
     $('promoImg').hidden = !src; if (src) $('promoImg').src = src; else $('promoImg').removeAttribute('src');
@@ -186,18 +229,22 @@
     ad.querySelector('.promoIn').hidden = !a.title && !a.text && go.hidden;
   }
   ad.addEventListener('click', (e) => { if (e.target === ad || e.target.closest('[data-close]') || e.target.closest('#promoGo')) ad.close(); });
+  // לחיצה על המודעה ממלאת את קוד הקופון שלה בטופס
+  $('promoGo').addEventListener('click', () => { if (C.ad.target === 'contact' && C.ad.coupon) { $('fCode').value = C.ad.coupon; checkCode(); } });
+  const adCode = (a) => a.target === 'whatsapp' && a.coupon ? findCode(cleanCode(a.coupon)).catch(() => null) : Promise.resolve(null);
   let adTimer;
   function planAd() {
     clearTimeout(adTimer);
     const a = C.ad;
     if (!adReady(a) || adSeen(a) || ad.open) return;
     const image = a.image ? picture(a.image).catch(() => '') : Promise.resolve('');
-    const show = () => image.then((src) => {
+    const code = adCode(a);
+    const show = () => Promise.all([image, code]).then(([src, c]) => {
       if (a !== C.ad || ad.open) return;
       // לא קופצים על חלון פתוח או על מי שממלא את הטופס. מנסים שוב אחר כך
       const busy = document.querySelector('dialog[open]') || (document.activeElement && document.activeElement.matches('input,textarea,select'));
       if (busy) { adTimer = setTimeout(show, 3000); return; }
-      fillAd(a, src); ad.showModal();
+      fillAd(a, src, c); ad.showModal();
       store('site-promo', JSON.stringify({ key: adKey(a), day: today() }));
     });
     adTimer = setTimeout(show, Math.max(0, Number(a.delay) || 0) * 1000);
@@ -209,9 +256,9 @@
     document.documentElement.style.scrollbarWidth = 'none';
     // עמוד הניהול מצייר לכאן את מה שעוד לא נשמר
     window.previewSite = (content, withAd) => {
-      C = window.mergeContent(content); paint();
+      C = window.mergeContent(content); trial = content.coupons || []; paint();
       if (!withAd) { if (ad.open) ad.close(); return; }
-      picture(C.ad.image || '').catch(() => '').then((src) => { fillAd(C.ad, src); if (!ad.open) ad.showModal(); });
+      Promise.all([picture(C.ad.image || '').catch(() => ''), adCode(C.ad)]).then(([src, c]) => { fillAd(C.ad, src, c); if (!ad.open) ad.showModal(); });
     };
     ready();
   } else if (DOCS) {

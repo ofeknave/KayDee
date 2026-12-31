@@ -64,8 +64,9 @@ window.CONTENT = {
     ],
   },
   contact: { title: 'נתחיל בשיחה קצרה', text: 'מלאו כמה פרטים, ונחזור אליכם עם הצעת מחיר.' },
-  // המודעה הקופצת. every: always בכל כניסה, day פעם ביום, once פעם אחת לכל מבקר
-  ad: { on: false, title: '', text: '', image: '', button: '', target: 'contact', url: '', from: '', until: '', every: 'day', delay: 2 },
+  // המודעה הקופצת. every: always בכל כניסה, day פעם ביום, once פעם אחת לכל מבקר.
+  // coupon: קוד שנכנס לטופס בלחיצה על המודעה. הקודים עצמם באוסף coupons ב־Firestore
+  ad: { on: false, title: '', text: '', image: '', button: '', target: 'contact', url: '', from: '', until: '', every: 'day', delay: 2, coupon: '' },
 };
 
 // תוכן שמור מעל ברירת המחדל: רשימות מוחלפות בשלמותן, ושדה שחסר נשאר כברירת המחדל

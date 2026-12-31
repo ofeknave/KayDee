@@ -126,6 +126,7 @@ details p,.work p,.process li p{white-space:pre-line}details p{padding-bottom:24
 .contact{background:linear-gradient(var(--bg),rgb(8 9 11/.35) 30%,rgb(8 9 11/.5) 75%,var(--bg)),url(heat.jpg) 50% 20%/cover;display:grid;grid-template-columns:1.1fr 1fr;gap:clamp(28px,5vw,72px);align-items:center}
 form{display:grid;gap:8px}form h2+p{color:var(--soft);font-size:19px;margin-bottom:10px}form label{margin-top:8px}
 form .row{margin-top:18px}form .sq{min-height:58px}
+#fCode{text-transform:uppercase}#codeMsg{font-weight:600;color:var(--mint)}#codeMsg.bad{color:#ffb4a8}#codeMsg:empty{display:none}
 textarea{resize:vertical}#formMsg{font-weight:700;color:var(--mint)}#formMsg:empty{display:none}
 .chat{display:grid;gap:16px}.chat .fine{color:#e4ecf0;text-shadow:0 1px 8px #000}
 .bubble{background:rgb(10 20 28/.88);border:1px solid var(--line);border-radius:18px;padding:22px 24px;white-space:pre-line;overflow-wrap:anywhere;font-size:20px}
