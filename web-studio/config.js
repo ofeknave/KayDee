@@ -9,7 +9,7 @@
  * כל עוד WHATSAPP ו־MAILER ריקים, אי אפשר לשלוח את הטופס, והאתר אומר את זה למי שמנסה.
  */
 window.SITE = {
-  BUSINESS_NAME: 'KayDee',
+  BUSINESS_NAME: 'SmartSites',
   WHATSAPP: '058-7822235',
   MAILER: 'https://script.google.com/macros/s/AKfycbw5gZ2PB0jwPC0a_fbKTcADVhhbpelI8SA_CMylG3ZUaOFIlxnvp-7j9iXNTcdb8zBp/exec',
   PHONE: '',

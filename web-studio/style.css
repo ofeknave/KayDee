@@ -34,7 +34,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 .hero{min-height:calc(100svh - 70px);background:linear-gradient(rgb(8 9 11/.25),rgb(8 9 11/.1) 40%,rgb(8 9 11/.45) 80%,var(--bg)),url(heat.jpg) 50% 0/cover;display:grid;grid-template-rows:1fr auto;text-align:center;padding:24px 24px clamp(28px,5vh,56px)}
 .hero>div:first-child{align-self:center;padding-top:17vh}
-.mark{font-size:clamp(76px,13vw,176px);letter-spacing:-.01em;text-shadow:0 4px 18px rgb(0 0 0/.55)}
+.mark{font-size:clamp(48px,14.5vw,176px);letter-spacing:-.01em;text-shadow:0 4px 18px rgb(0 0 0/.55)}
 h1{font-size:clamp(24px,2.7vw,36px);font-weight:600;margin-top:14px;text-shadow:0 1px 10px rgb(0 0 0/.8)}
 .go{display:grid;justify-items:center;gap:10px}.go .pill{width:min(440px,100%)}.go a{padding:10px;text-underline-offset:5px}
 
@@ -129,7 +129,8 @@ footer b{font-size:24px}footer span{color:var(--soft)}footer nav{display:flex;fl
   .wide,.faq,.contact,.say{grid-template-columns:minmax(0,1fr)}
   .process ol{grid-template-columns:1fr 1fr;row-gap:44px}.inc{grid-template-columns:1fr}
 }
-@media(max-width:760px){.top nav{display:none}.top .sq{margin-inline-start:auto}}
+@media(max-width:760px){.top nav{display:none}.top{gap:14px}.top .sq{margin-inline-start:auto;white-space:nowrap}}
+@media(max-width:359px){.logo b{font-size:21px}}
 @media(max-width:600px){
   .stage{padding:0}.win{display:none}.cell{position:static;width:min(300px,86%);margin-inline:auto}.fbar span{display:none}.fbar{justify-content:space-between}
   .pair,.cols{grid-template-columns:minmax(0,1fr)}.crop{height:350px}

@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const cfg = window.SITE || {};
-  const brand = cfg.BUSINESS_NAME || 'KayDee';
+  const brand = cfg.BUSINESS_NAME || 'SmartSites';
 
   const many = (list, f) => list.map(f).join('');
   const KINDS = window.DEMOS; // אתרי הדוגמה, מתוך demos.js
