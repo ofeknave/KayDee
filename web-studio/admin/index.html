@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <script>/* הכניסה מאושרת רק בכתובת הראשית */if(/github\.io$/.test(location.hostname))location.replace('https://smartsites.web.app/admin/')</script>
+  <title>ניהול האתר</title>
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main id="gate" class="gate">
+  <img src="../icon.svg" alt="" width="56" height="56">
+  <h1>כניסת מנהל</h1>
+  <p id="gateText" role="status">טוענים...</p>
+  <button id="login" class="main" hidden>כניסה עם Google</button>
+  <a href="../">חזרה לאתר</a>
+</main>
+
+<div id="desk" hidden>
+  <header>
+    <h1>ניהול האתר</h1>
+    <p id="state" role="status"></p>
+    <button id="look" class="quiet">תצוגה מקדימה</button>
+    <button id="save" class="main" disabled>שמירה ופרסום</button>
+  </header>
+  <nav id="tabs" aria-label="חלקי האתר"></nav>
+  <main id="form"></main>
+  <aside id="side" aria-label="תצוגה מקדימה">
+    <div class="sideBar"><b>כך זה נראה בטלפון</b><button id="unlook" class="quiet">סגירה</button></div>
+    <iframe id="frame" title="תצוגה מקדימה של האתר" src="../?preview"></iframe>
+  </aside>
+  <footer>
+    <span id="who"></span>
+    <button id="undo" class="quiet">שחזור הגרסה הקודמת</button>
+    <button id="logout" class="quiet">יציאה</button>
+    <a href="../" target="_blank">לאתר</a>
+  </footer>
+</div>
+<script src="../config.js"></script>
+<script src="../content.js"></script>
+<script type="module" src="admin.js"></script>
+</body>
+</html>
