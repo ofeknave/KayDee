@@ -10,6 +10,8 @@ service cloud.firestore {
     // התוכן שמופיע באתר פתוח לקריאה לכולם
     match /site/content { allow get: if true; allow write: if owner(); }
     match /site/previous { allow get, write: if owner(); }
+    // לקוח יכול לבדוק קוד שהקליד, אבל לא לקבל את רשימת הקודים
+    match /coupons/{code} { allow get: if true; allow list, write: if owner(); }
     match /images/{id} { allow get: if true; allow list, write: if owner(); }
   }
 }
