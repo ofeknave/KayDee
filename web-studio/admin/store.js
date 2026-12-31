@@ -17,8 +17,16 @@ export const load = () => read('content');
 // המסמך previous פתוח רק למנהל, ולכן גם משמש לבדיקה שהחשבון מורשה
 export const loadPrevious = () => read('previous');
 
-export async function save(json, before) {
+// כל קוד קופון הוא מסמך משלו, ושם המסמך הוא הקוד
+export async function loadCoupons() {
+  const all = await getDocsFromServer(collection(db, 'coupons'));
+  return all.docs.map((d) => ({ code: d.id, ...d.data() })).sort((a, b) => a.n - b.n).map(({ code, gives, on, until }) => ({ code, gives, on, until }));
+}
+
+export async function save(json, before, coupons, gone) {
   const batch = writeBatch(db);
+  gone.forEach((code) => batch.delete(doc(db, 'coupons', code)));
+  coupons.forEach(({ code, gives, on, until }, n) => batch.set(doc(db, 'coupons', code), { gives, on, until, n }));
   batch.set(doc(db, 'site', 'content'), { json, at: serverTimestamp() });
   if (before) batch.set(doc(db, 'site', 'previous'), { json: before, at: serverTimestamp() });
   await batch.commit();

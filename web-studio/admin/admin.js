@@ -14,10 +14,22 @@ const TABS = [
     ['ad.button', 'טקסט הכפתור', T, { max: 30, place: 'למשל: אני רוצה', hint: 'אם נשאר ריק, אין כפתור.' }],
     ['ad.target', 'לאן הכפתור מוביל', 'pick', { list: [['contact', 'לטופס יצירת הקשר'], ['whatsapp', 'לוואטסאפ שלך'], ['url', 'לקישור אחר']] }],
     ['ad.url', 'קישור', T, { ltr: true, place: 'https://', when: (c) => c.ad.target === 'url' }],
+    ['ad.coupon', 'קוד קופון', 'pick', { hint: 'לחיצה על הכפתור ממלאת ללקוח את הקוד הזה. קודים מוסיפים בלשונית "קופונים".', when: (c) => c.ad.target !== 'url', list: (c) => {
+      const codes = c.coupons.filter((x) => x.code).map((x) => [x.code, x.code + (x.gives ? ': ' + x.gives : '')]), now = c.ad.coupon;
+      return [['', 'בלי קופון'], ...codes, ...(now && !codes.some(([v]) => v === now) ? [[now, now + ' (לא קיים)']] : [])];
+    } }],
     ['ad.every', 'כמה פעמים כל מבקר רואה אותה', 'pick', { list: [['day', 'פעם ביום'], ['once', 'פעם אחת בלבד'], ['always', 'בכל כניסה לאתר']] }],
     ['ad.delay', 'אחרי כמה שניות היא קופצת', 'number', { min: 0, most: 60 }],
     ['ad.from', 'מתאריך', 'date', { hint: 'לא חובה.' }],
     ['ad.until', 'עד תאריך (כולל)', 'date', { hint: 'לא חובה. אחרי התאריך היא נעלמת לבד.' }],
+  ] },
+  { id: 'coupons', label: 'קופונים', intro: 'לקוח שמקליד בטופס קוד נכון, הקוד וההטבה נרשמים בפנייה שלו במייל ובוואטסאפ. קוד שגוי, כבוי או שפג תוקפו לא מתקבל.', fields: [
+    ['coupons', 'הקודים', 'list', { one: 'קוד', name: (x) => x.code && x.code + (x.on ? '' : ' (כבוי)'), fresh: { code: '', gives: '', on: true, until: '' }, fields: [
+      ['on', 'הקוד פעיל', 'check'],
+      ['code', 'הקוד', T, { max: 20, code: true, ltr: true, place: 'SS100', hint: 'אותיות, מספרים ומקף. אין הבדל בין אותיות גדולות לקטנות.' }],
+      ['gives', 'מה הקוד נותן', T, { max: 60, place: 'למשל: 10% הנחה', hint: 'הלקוח רואה את זה כשהקוד מתקבל.' }],
+      ['until', 'בתוקף עד (כולל)', 'date', { hint: 'לא חובה.' }],
+    ] }],
   ] },
   { id: 'main', label: 'ראשי ופרטי קשר', fields: [
     ['name', 'שם העסק', T, { max: 30, need: true }],
@@ -107,7 +119,7 @@ function field(root, [path, label, type, o = {}]) {
 
   if (type === 'check') return el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: box[key], onchange: (e) => set(e.target.checked) }), el('span', { textContent: label }));
   if (type === 'pick') {
-    const s = el('select', { id, onchange: () => { set(s.value); draw(); $(id) && $(id).focus(); } }, ...o.list.map(([v, t]) => el('option', { value: v, textContent: t })));
+    const s = el('select', { id, onchange: () => { set(s.value); draw(); $(id) && $(id).focus(); } }, ...(typeof o.list === 'function' ? o.list(content) : o.list).map(([v, t]) => el('option', { value: v, textContent: t })));
     s.value = box[key];
     return wrap(name, s, hint);
   }
@@ -121,11 +133,13 @@ function field(root, [path, label, type, o = {}]) {
   if (o.max) input.maxLength = o.max;
   if (type === 'number') { input.min = o.min; input.max = o.most; }
   if (o.ltr) input.dir = 'ltr';
+  if (o.code) input.style.textTransform = 'uppercase';
   if (hint) input.setAttribute('aria-describedby', hint.id);
   input.oninput = () => {
     const v = input.value;
     if (type === 'lines') set(v.split('\n').map((x) => x.trim()).filter(Boolean));
     else if (type === 'number') set(Math.min(o.most, Math.max(o.min, Number(v) || 0)));
+    else if (o.code) set(v.normalize('NFC').replace(/\s/g, '').toUpperCase());
     else set(type === A ? v : v.trim());
   };
   return wrap(name, input, hint);
@@ -179,7 +193,13 @@ function problem() {
     if (o.need && !v) return [t, `חסר: ${label}`];
     if (o.phone && v && (digits(v) < 9 || digits(v) > 15)) return [t, `המספר לא תקין: ${label}`];
   }
-  const a = content.ad;
+  const a = content.ad, COUPONS = TABS.find((t) => t.id === 'coupons'), codes = content.coupons.map((x) => x.code);
+  for (const x of content.coupons) {
+    if (!/^[\p{L}\p{N}-]{2,20}$/u.test(x.code)) return [COUPONS, x.code ? `הקוד ${x.code} לא תקין. צריך 2 עד 20 אותיות, מספרים או מקפים.` : 'יש קופון בלי קוד. כתוב קוד או מחק אותו.'];
+    if (codes.filter((c) => c === x.code).length > 1) return [COUPONS, `הקוד ${x.code} מופיע פעמיים.`];
+    if (!x.gives) return [COUPONS, `חסר מה הקוד ${x.code} נותן.`];
+  }
+  if (a.on && a.target !== 'url' && a.coupon && !content.coupons.some((x) => x.code === a.coupon && x.on)) return [TABS[0], `המודעה מקושרת לקוד ${a.coupon}, והוא נמחק, שונה או כבוי. בחר קוד אחר או "בלי קופון".`];
   if (a.on && !a.title && !a.text && !a.image) return [TABS[0], 'המודעה פעילה אבל ריקה. הוסף כותרת, טקסט או תמונה.'];
   if (a.on && a.button && a.target === 'url' && !/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/i.test(a.url)) return [TABS[0], 'חסר קישור תקין לכפתור של המודעה.'];
   if (a.on && a.button && a.target === 'whatsapp' && !content.whatsapp) return [TABS[0], 'כפתור המודעה מוביל לוואטסאפ, אבל לא הוגדר מספר.'];
@@ -201,10 +221,12 @@ $('save').addEventListener('click', async () => {
   let failed = '';
   try {
     await upload(content);
-    const json = JSON.stringify(content);
-    await store.save(json, savedJson);
-    const before = savedJson; savedJson = json;
-    store.tidyImages([...imagesIn(json), ...imagesIn(before)]).catch(() => {});
+    // הקודים לא נשמרים עם תוכן האתר, כי הוא פתוח לכולם
+    const { coupons, ...site } = content, { coupons: old, ...was } = JSON.parse(savedJson);
+    const json = JSON.stringify(site), before = JSON.stringify(was), same = json === before;
+    await store.save(json, same ? '' : before, coupons, old.map((x) => x.code).filter((c) => !coupons.some((x) => x.code === c)));
+    savedJson = JSON.stringify(content);
+    if (!same) store.tidyImages([...imagesIn(json), ...imagesIn(before)]).catch(() => {});
   } catch (e) { console.error(e); failed = e.code === 'permission-denied' ? 'השמירה נדחתה: החשבון לא מורשה.' : 'השמירה נכשלה, והשינויים עדיין כאן. בדוק את החיבור ונסה שוב.'; }
   busy = false; $('desk').inert = false; draw(); changed();
   if (failed) say(failed, true); else say('פורסם. מי שנכנס עכשיו רואה את הגרסה החדשה.');
@@ -213,7 +235,7 @@ $('undo').addEventListener('click', async () => {
   try {
     const json = await store.loadPrevious();
     if (!json) { say('אין עדיין גרסה קודמת.', true); return; }
-    content = window.mergeContent(JSON.parse(json)); draw(); changed();
+    content = { ...window.mergeContent(JSON.parse(json)), coupons: content.coupons }; draw(); changed();
     say('הגרסה הקודמת נטענה. לחץ על "שמירה ופרסום" כדי להחזיר אותה לאתר.');
   } catch (e) { console.error(e); say('הגרסה הקודמת לא נטענה. נסה שוב.', true); }
 });
@@ -237,7 +259,7 @@ store.onUser(async (user) => {
   try {
     await store.loadPrevious();
     const json = await store.load();
-    content = window.mergeContent(json ? JSON.parse(json) : null);
+    content = { ...window.mergeContent(json ? JSON.parse(json) : null), coupons: await store.loadCoupons() };
     savedJson = JSON.stringify(content);
   } catch (e) {
     console.error(e);
