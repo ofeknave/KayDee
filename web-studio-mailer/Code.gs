@@ -1,5 +1,5 @@
 /*
- * שולח המיילים של אתר KayDee. רץ ב־Google Apps Script (script.google.com) בחשבון של בעל האתר.
+ * שולח המיילים של אתר SmartSites. רץ ב־Google Apps Script (script.google.com) בחשבון של בעל האתר.
  * האתר שולח לכאן פנייה, והיא מגיעה במייל עם כפתור שפותח וואטסאפ מול הלקוח.
  * המיילים נשלחים רק לכתובת TO, ולכן אי אפשר להשתמש בו כדי לשלוח דואר לאחרים.
  */
@@ -33,7 +33,7 @@ function doPost(e) {
     cache.put(key, String(count + 1), 3600);
     lock.releaseLock();
 
-    const wa = 'https://wa.me/' + intl(phone) + '?text=' + encodeURIComponent('היי ' + name + ', קיבלתי את הפנייה שלך דרך האתר של KayDee.');
+    const wa = 'https://wa.me/' + intl(phone) + '?text=' + encodeURIComponent('היי ' + name + ', קיבלתי את הפנייה שלך דרך האתר של SmartSites.');
     const rows = [['שם', name], ['טלפון', phone], ['מה בונים', type], ['דוגמה שאהבו', about], ['על האתר', note]].filter((r) => r[1]);
     const cell = 'padding:10px 0;border-bottom:1px solid #e3e8eb;vertical-align:top;font-size:16px;';
     const html = '<div dir="rtl" style="max-width:520px;margin:0 auto;font-family:Arial,sans-serif;color:#101820;text-align:right">'
@@ -42,7 +42,7 @@ function doPost(e) {
         + (r[0] === 'טלפון' ? '<span dir="ltr">' + esc(r[1]) + '</span>' : esc(r[1])) + '</td></tr>').join('')
       + '</table><p style="margin:24px 0"><a href="' + esc(wa) + '" style="display:inline-block;padding:14px 30px;border-radius:99px;background:#128c4a;color:#ffffff;font-size:18px;font-weight:bold;text-decoration:none">מענה בוואטסאפ</a></p></div>';
     MailApp.sendEmail({
-      to: TO, name: 'KayDee - האתר', subject: 'פנייה חדשה מהאתר: ' + name,
+      to: TO, name: 'SmartSites - האתר', subject: 'פנייה חדשה מהאתר: ' + name,
       body: rows.map((r) => r[0] + ': ' + r[1]).join('\n') + '\n\nמענה בוואטסאפ: ' + wa, htmlBody: html,
     });
     return reply({ ok: true });
