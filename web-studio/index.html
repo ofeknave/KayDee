@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Bellefair&family=Frank+Ruhl+Libre:wght@500&family=Heebo:wght@400;600;800&family=IBM+Plex+Sans+Hebrew:wght@400;600&family=Kanit:ital,wght@1,800&family=Noto+Serif+Hebrew:wght@500&display=swap">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="demos.css">
+  <script>/* בכניסה ראשונה מחכים רגע לתוכן העדכני, כדי שלא יתחלף מול העיניים */try{if(localStorage.getItem('site-content')===null){document.documentElement.classList.add('wait');setTimeout(function(){document.documentElement.classList.remove('wait')},900)}}catch(e){}</script>
 </head>
 <body>
 <a class="skip" href="#main">דילוג לתוכן</a>
@@ -31,11 +32,11 @@
   <section class="hero" id="top">
     <div>
       <p class="mark" data-name dir="ltr">SmartSites</p>
-      <h1>בניית אתרים לעסקים ולאנשים פרטיים</h1>
+      <h1 data-t="hero.title">בניית אתרים לעסקים ולאנשים פרטיים</h1>
     </div>
     <div class="go">
-      <button class="pill" id="start">מתחילים <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l-7 7 7 7M20 5l-7 7 7 7"/></svg></button>
-      <a href="#works">לעבודות שלנו</a>
+      <button class="pill" id="start"><span data-t="hero.button">מתחילים</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l-7 7 7 7M20 5l-7 7 7 7"/></svg></button>
+      <a href="#works" data-t="hero.link">לעבודות שלנו</a>
     </div>
   </section>
 
@@ -47,28 +48,13 @@
   </dialog>
 
   <section class="band works" id="works">
-    <div class="head"><h2>עבודות נבחרות</h2><p>אתר לסטודיו למחול, מערכת לצוות חנות ואפליקציה לשימוש אישי.</p></div>
-    <article class="work wide">
-      <div class="duo">
-        <div class="laptop"><img src="works/revital.jpg" width="1920" height="1200" alt="דף הבית של סטודיו רויטל במחשב"></div>
-        <div class="phone"><img src="works/revital-phone.jpg" width="780" height="1560" alt="האתר של סטודיו רויטל בטלפון"></div>
-      </div>
-      <div><p class="kind">אתר ומערכת הרשמה</p><h3>סטודיו רויטל</h3><p>אתר לסטודיו למחול, עם אזור ניהול שבו הסטודיו מעדכן הכול לבד.</p>
-        <ul><li>מערכת שעות עם סינון לפי סגנון וגיל</li><li>הרשמה שמגיעה בוואטסאפ</li><li>ניהול תלמידים, נוכחות והודעות</li><li>גלריה ומפת הגעה</li></ul>
-        <a class="sq more" href="https://studiorevital.web.app" target="_blank" rel="noopener">לאתר</a></div>
-    </article>
-    <div class="pair">
-      <article class="work"><div class="crop dark"><img src="works/store.jpg" width="780" height="1560" loading="lazy" alt="מסך תאי מדידה: תאים תפוסים באדום עם טיימר, ותאים פנויים"></div>
-        <div><p class="kind">מערכת ניהול</p><h3>ניהול חנויות בגדים</h3><p>הצוות רואה מהטלפון אילו תאי מדידה תפוסים, מי עומד איפה במשמרת, ומתכתב בצ'אט של הסניף.</p></div></article>
-      <article class="work"><div class="crop"><img src="works/daily.jpg" width="780" height="1560" loading="lazy" alt="מסך הבית של היום שלי: קלוריות, הרגלים, מים, לוח שנה ומשימות"></div>
-        <div><p class="kind">אפליקציה אישית</p><h3>היום שלי</h3><p>משימות, הרגלים, קלוריות, מים ולוח שנה עברי במקום אחד, ישר מהדפדפן.</p>
-          <a class="sq more" href="https://ofeknave.github.io/KayDee/" target="_blank" rel="noopener">לאפליקציה</a></div></article>
-    </div>
-    <p class="fine">הנתונים בצילומי המסך הם לדוגמה.</p>
+    <div class="head"><h2 data-t="works.title"></h2><p data-t="works.text"></p></div>
+    <div id="workList"></div>
+    <p class="fine" data-t="works.fine"></p>
   </section>
 
   <section class="band try" id="try">
-    <div class="head"><h2>איך האתר שלכם יכול להיראות</h2><p>כתבו שם ובחרו תחום. כל דוגמה היא אתר שלם שאפשר לפתוח ולגלול בו, והאתר שלכם מעוצב במיוחד עבורכם.</p></div>
+    <div class="head"><h2 data-t="demo.title"></h2><p data-t="demo.text"></p></div>
     <div class="say">
       <div><label for="bizName">שם העסק או האירוע</label><input id="bizName" maxlength="22" autocomplete="off" placeholder="למשל: הקפה של דנה"></div>
       <fieldset><legend>תחום</legend><div id="kinds" class="kinds"></div></fieldset>
@@ -88,37 +74,24 @@
   </dialog>
 
   <section class="band services" id="services">
-    <div class="head"><h2>שירותים</h2><p>לוחצים על שירות כדי לפתוח פנייה עליו.</p></div>
+    <div class="head"><h2 data-t="services.title"></h2><p data-t="services.text"></p></div>
     <div class="cols" id="serviceCols"></div>
   </section>
 
   <section class="band process" id="process">
-    <div class="head"><h2>תהליך העבודה</h2><p>מהשיחה הראשונה ועד אתר באוויר.</p></div>
-    <ol>
-      <li><h3>מדברים</h3><p>מה העסק עושה, מי הלקוחות ומה הם צריכים לעשות באתר. אחרי השיחה מקבלים הצעת מחיר כתובה.</p></li>
-      <li><h3>רואים עיצוב</h3><p>מקבלים קישור לעמוד הראשון, פותחים אותו בטלפון ואומרים מה לשנות.</p></li>
-      <li><h3>בונים</h3><p>משלימים את שאר העמודים, הטפסים והחיבורים. אפשר לעקוב באותו קישור.</p></li>
-      <li><h3>עולים לאוויר</h3><p>מחברים את הכתובת שלכם, בודקים בטלפון ובמחשב ומראים לכם איך מעדכנים.</p></li>
-    </ol>
-    <div class="inc"><h3>כלול בכל אתר</h3>
-      <ul><li>התאמה מלאה לטלפון</li><li>עברית מימין לשמאל</li><li>כפתור וואטסאפ וחיוג</li><li>חיבור מאובטח (https)</li><li>כותרות ותיאורים לגוגל</li><li>טעינה מהירה</li></ul></div>
+    <div class="head"><h2 data-t="process.title"></h2><p data-t="process.text"></p></div>
+    <ol id="steps"></ol>
+    <div class="inc" id="incBox"><h3 data-t="process.incTitle"></h3><ul id="inc"></ul></div>
   </section>
 
   <section class="band faq" id="faq">
-    <h2>שאלות נפוצות</h2>
-    <div>
-      <details open><summary>כמה עולה אתר?</summary><p>המחיר תלוי בגודל ובמה שהאתר צריך לעשות. דף אחד עולה פחות מחנות או ממערכת עם כניסת משתמשים. אחרי שיחה קצרה מקבלים הצעה כתובה, ומתחילים רק אם היא מתאימה לכם.</p></details>
-      <details><summary>כמה זמן זה לוקח?</summary><p>תלוי בהיקף, ובעיקר במתי התמונות והטקסטים מוכנים. את לוח הזמנים קובעים יחד, והוא נכתב בהצעה.</p></details>
-      <details><summary>מה צריך להכין?</summary><p>שם, כמה משפטים על העסק ותמונות אם יש. לוגו עוזר, אבל אפשר להתחיל גם בלעדיו.</p></details>
-      <details><summary>אפשר לעדכן את האתר לבד?</summary><p>כן, אם מבקשים את זה מראש. בונים אזור ניהול שבו משנים טקסטים, תמונות, מחירים או שעות, כמו באתר של סטודיו רויטל.</p></details>
-      <details><summary>של מי הכתובת של האתר?</summary><p>שלכם. הדומיין נרשם על שמכם. יש עליו תשלום שנתי לחברת הדומיינים, והוא לא חלק ממחיר הבנייה.</p></details>
-      <details><summary>כבר יש לי אתר ישן. מה עושים?</summary><p>שלחו את הקישור. לפעמים מספיק לתקן ולעצב מחדש, ולפעמים עדיף לבנות מהתחלה ולהעביר את התוכן.</p></details>
-    </div>
+    <h2 data-t="faq.title"></h2>
+    <div id="faqList"></div>
   </section>
 
   <section class="band contact" id="contact">
     <form id="form" class="panel">
-      <h2>נתחיל בשיחה קצרה</h2><p>מלאו כמה פרטים, ונחזור אליכם עם הצעת מחיר.</p>
+      <h2 data-t="contact.title"></h2><p data-t="contact.text"></p>
       <label for="fName">השם שלכם</label><input id="fName" required maxlength="60" autocomplete="name">
       <label for="fPhone">מספר טלפון</label><input id="fPhone" type="tel" required maxlength="20" autocomplete="tel" inputmode="tel" dir="ltr" style="text-align:right" placeholder="050-1234567">
       <input id="fSite" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
@@ -136,8 +109,15 @@
   </section>
 </main>
 
-<footer class="band"><b data-name>SmartSites</b><span>בניית אתרים לעסקים ולאנשים פרטיים</span><nav aria-label="תחתון"><a href="#works">עבודות</a><a href="#services">שירותים</a><a href="#faq">שאלות</a><a href="#top">חזרה למעלה</a></nav></footer>
+<dialog id="promo" class="panel" aria-labelledby="promoTitle">
+  <button class="promoX" data-close aria-label="סגירת המודעה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  <img id="promoImg" alt="" hidden>
+  <div class="promoIn"><h2 id="promoTitle"></h2><p id="promoText"></p><a class="pill" id="promoGo"></a></div>
+</dialog>
+
+<footer class="band"><b data-name>SmartSites</b><span data-t="hero.title"></span><nav aria-label="תחתון"><a href="#works">עבודות</a><a href="#services">שירותים</a><a href="#faq">שאלות</a><a href="#top">חזרה למעלה</a><a href="admin/" rel="nofollow">כניסת מנהל</a></nav></footer>
 <script src="config.js"></script>
+<script src="content.js"></script>
 <script src="demos.js"></script>
 <script src="app.js"></script>
 </body>

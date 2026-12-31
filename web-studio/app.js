@@ -3,20 +3,27 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const cfg = window.SITE || {};
-  const brand = cfg.BUSINESS_NAME || 'SmartSites';
 
   const many = (list, f) => list.map(f).join('');
   const KINDS = window.DEMOS; // אתרי הדוגמה, מתוך demos.js
 
-  const SERVICES = [
-    ['לעסקים', [['אתר תדמית', 'מי אתם, מה אתם מציעים ואיך יוצרים קשר.'], ['דף נחיתה', 'עמוד אחד לקמפיין או לשירות, שמביא פניות.'], ['חנות אונליין', 'מוצרים, סל קניות ותשלום.'], ['מערכת ניהול', 'הרשמות, תורים, עובדים או מלאי, עם כניסה לצוות.']]],
-    ['לאנשים פרטיים', [['אתר לאירוע', 'הזמנה, אישורי הגעה, ניווט ותמונות.'], ['תיק עבודות', 'לצלמים, מעצבות, מוזיקאים ולמי שמחפש עבודה.'], ['אתר אישי', 'בלוג, קורות חיים או דף עם כל הקישורים.'], ['כלי לשימוש אישי', 'מעקב, רשימות או כל רעיון שצריך לו מסך.']]],
-  ];
+  // ---------- התוכן: ברירת מחדל מ־content.js, ומעליו מה שנשמר בניהול (מסמך site/content ב־Firestore)
+  const store = (key, value) => { try { return value === undefined ? localStorage.getItem(key) : localStorage.setItem(key, value); } catch (e) { return null; } };
+  const parse = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
+  const previewing = new URLSearchParams(location.search).has('preview'); // בתוך עמוד הניהול
+  const DOCS = cfg.FIREBASE && `https://firestore.googleapis.com/v1/projects/${cfg.FIREBASE.projectId}/databases/(default)/documents/`;
+  const cached = previewing ? null : store('site-content');
+  let C = window.mergeContent(parse(cached));
 
-  // ---------- שם העסק
-  document.querySelectorAll('[data-name]').forEach((e) => { e.textContent = brand; });
-  document.title = brand + ' בניית אתרים';
-
+  // תמונה שהועלתה בניהול (img:<מזהה>) נשמרת במסמך משלה, ונטענת ממנו
+  const pics = {};
+  const picture = (src) => {
+    if (!/^img:/.test(src)) return Promise.resolve(src);
+    return pics[src] = pics[src] || fetch(DOCS + 'images/' + encodeURIComponent(src.slice(4))).then((r) => r.json()).then((d) => d.fields.data.stringValue);
+  };
+  const setImage = (img, src) => picture(src).then((s) => { img.src = s; }, () => img.remove());
+  // רק קישורים בטוחים. כתובת בלי https:// מקבלת אותו
+  const link = (u) => { u = String(u || '').trim(); return /^(https?:\/\/|mailto:|tel:|#)/i.test(u) ? u : /^[\w-]+(\.[\w-]+)+/.test(u) ? 'https://' + u : ''; };
   // ---------- הדוגמה החיה: אותו אתר במחשב, בטלפון ובמסך מלא
   let kind = KINDS[0];
   const typed = () => $('bizName').value.trim();
@@ -52,19 +59,62 @@
     if (pick) { pick.parentNode.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b === pick)); $('live').querySelector('[data-said]').textContent = pick.dataset.pick; }
   });
 
-  // ---------- שירותים
-  $('serviceCols').innerHTML = many(SERVICES, ([t, list]) => `<div class="panel"><h3>${t}</h3>${many(list, ([n, d]) => `<a href="#contact" data-type="${n}"><b>${n}</b>${d}</a>`)}</div>`);
-  $('fType').innerHTML = many(SERVICES, ([t, list]) => `<optgroup label="${t}">${many(list, ([n]) => `<option>${n}</option>`)}</optgroup>`) + '<option>עוד לא יודעים</option>';
+  // ---------- עבודות
+  const shot = (src, alt) => `<img data-src="${esc(src)}" alt="${esc(alt)}">`;
+  const workBody = (w) => `<div>${w.kind ? `<p class="kind">${esc(w.kind)}</p>` : ''}<h3>${esc(w.title)}</h3><p>${esc(w.text)}</p>${
+    w.points.length ? `<ul>${many(w.points, (x) => `<li>${esc(x)}</li>`)}</ul>` : ''}${
+    link(w.url) ? `<a class="sq more" href="${esc(link(w.url))}" target="_blank" rel="noopener">${esc(w.urlText || 'לאתר')}</a>` : ''}</div>`;
+  const wideWork = (w) => `<article class="work wide">${w.image || w.phone ? `<div class="duo${w.image && w.phone ? '' : ' one'}">${
+    w.image ? `<div class="laptop">${shot(w.image, w.title + ' במחשב')}</div>` : ''}${w.phone ? `<div class="phone">${shot(w.phone, w.title + ' בטלפון')}</div>` : ''}</div>` : ''}${workBody(w)}</article>`;
+  const cardWork = (w) => `<article class="work">${w.image || w.phone ? `<div class="crop">${shot(w.phone || w.image, w.title)}</div>` : ''}${workBody(w)}</article>`;
 
+  // ---------- ציור התוכן. נקרא שוב כשמגיע תוכן חדש, ולכן לא נוגע במה שהמבקר כבר מילא
+  let ways = [];
+  function paint() {
+    document.title = C.name + ' בניית אתרים';
+    document.querySelectorAll('[data-name]').forEach((e) => { e.textContent = C.name; });
+    document.querySelectorAll('[data-t]').forEach((e) => { const v = e.dataset.t.split('.').reduce((o, k) => o[k], C); e.textContent = v; e.hidden = !v; });
+    Object.entries(C.show).forEach(([id, on]) => {
+      $(id).hidden = !on;
+      document.querySelectorAll(`a[href="#${id}"]`).forEach((a) => { a.hidden = !on || (a.dataset.t && !a.textContent); });
+    });
+    const [first, ...rest] = C.works.items;
+    $('workList').innerHTML = (first ? wideWork(first) : '') + (rest.length ? `<div class="pair">${many(rest, cardWork)}</div>` : '');
+    $('workList').querySelectorAll('img').forEach((img) => {
+      img.onload = () => img.parentNode.classList.toggle('land', img.naturalWidth > img.naturalHeight);
+      img.onerror = () => img.remove();
+      setImage(img, img.dataset.src);
+    });
+    $('serviceCols').innerHTML = many(C.services.groups, (g) => `<div class="panel"><h3>${esc(g.title)}</h3>${many(g.items, (s) => `<a href="#contact" data-type="${esc(s.name)}"><b>${esc(s.name)}</b>${esc(s.text)}</a>`)}</div>`);
+    const type = $('fType').value;
+    $('fType').innerHTML = many(C.services.groups, (g) => `<optgroup label="${esc(g.title)}">${many(g.items, (s) => `<option>${esc(s.name)}</option>`)}</optgroup>`) + `<option>${UNSURE}</option>`;
+    if (type) setType(type);
+    $('steps').innerHTML = many(C.process.steps, (s) => `<li><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`);
+    $('inc').innerHTML = many(C.process.inc, (x) => `<li>${esc(x)}</li>`);
+    $('incBox').hidden = !C.process.inc.length;
+    $('faqList').innerHTML = many(C.faq.items, (f, i) => `<details${i ? '' : ' open'}><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`);
+    ways = [];
+    if (C.whatsapp) ways.push(['wa', 'שליחה בוואטסאפ']);
+    if (cfg.MAILER) ways.push(['mail', 'שליחה במייל']);
+    $('send').innerHTML = many(ways.length ? ways : [['none', 'שליחה']], ([id, t], i) => `<button class="${i ? 'sq' : 'pill'}" value="${id}">${t}</button>`);
+    $('direct').innerHTML = [
+      C.phone && `<a href="tel:+${intl(C.phone)}"><bdi dir="ltr">${esc(C.phone)}</bdi></a>`,
+      C.email && `<a href="mailto:${esc(C.email)}"><bdi dir="ltr">${esc(C.email)}</bdi></a>`,
+    ].filter(Boolean).join('');
+    preview();
+  }
   // ---------- פנייה
+  const UNSURE = 'עוד לא יודעים';
+  const setType = (type) => { $('fType').value = type; if ($('fType').selectedIndex < 0) $('fType').value = UNSURE; };
+  const intl = (n) => '972' + String(n).replace(/\D/g, '').replace(/^(972|0)/, '');
   let about = '';
   const message = () => [
-    `היי, ${$('fName').value.trim() ? 'שמי ' + $('fName').value.trim() + '. ' : ''}הגעתי דרך האתר של ${brand}.`,
-    $('fType').value === 'עוד לא יודעים' ? 'אשמח לעזרה בבחירת האתר שמתאים לי.' : `מה צריך: ${$('fType').value}.`, about, $('fNote').value.trim(),
+    `היי, ${$('fName').value.trim() ? 'שמי ' + $('fName').value.trim() + '. ' : ''}הגעתי דרך האתר של ${C.name}.`,
+    $('fType').value === UNSURE ? 'אשמח לעזרה בבחירת האתר שמתאים לי.' : `מה צריך: ${$('fType').value}.`, about, $('fNote').value.trim(),
     $('fPhone').value.trim() && `הטלפון שלי: ${$('fPhone').value.trim()}`,
   ].filter(Boolean).join('\n');
   const preview = () => { $('bubble').textContent = message(); };
-  const choose = (type, extra) => { $('fType').value = type; about = extra || ''; preview(); };
+  const choose = (type, extra) => { setType(type); about = extra || ''; preview(); };
   const wantIt = () => choose(kind.type, `אהבתי את הדוגמה של ${kind.label}${typed() ? ', בשם ' + typed() : ''}.`);
   $('wantThis').addEventListener('click', wantIt);
   $('wantFull').addEventListener('click', () => { full.close(); wantIt(); $('contact').scrollIntoView(); });
@@ -78,13 +128,6 @@
     else if (e.target === note || e.target.closest('[data-close]')) note.close();
   });
   $('form').addEventListener('input', preview);
-  preview();
-
-  const intl = (n) => '972' + String(n).replace(/\D/g, '').replace(/^(972|0)/, '');
-  const ways = [];
-  if (cfg.WHATSAPP) ways.push(['wa', 'שליחה בוואטסאפ', () => `https://wa.me/${intl(cfg.WHATSAPP)}?text=${encodeURIComponent(message())}`]);
-  if (cfg.MAILER) ways.push(['mail', 'שליחה במייל']);
-  $('send').innerHTML = many(ways.length ? ways : [['none', 'שליחה']], ([id, t], i) => `<button class="${i ? 'sq' : 'pill'}" value="${id}">${t}</button>`);
 
   // מספר טלפון: ספרות, רווחים, מקפים ו־+, בין 9 ל־15 ספרות
   const phoneOk = (v) => /^[\d\s()+-]+$/.test(v) && /^\d{9,15}$/.test(v.replace(/\D/g, ''));
@@ -109,7 +152,7 @@
       $('form').reset(); about = ''; preview();
       $('formMsg').textContent = 'הפנייה נשלחה. נחזור אליכם בהקדם.';
     } catch (err) {
-      $('formMsg').textContent = 'הפנייה לא נשלחה. אפשר לנסות שוב' + (cfg.WHATSAPP ? ' או לשלוח בוואטסאפ.' : '.');
+      $('formMsg').textContent = 'הפנייה לא נשלחה. אפשר לנסות שוב' + (C.whatsapp ? ' או לשלוח בוואטסאפ.' : '.');
     }
     buttons.forEach((b) => { b.disabled = false; });
     sending = false;
@@ -119,11 +162,65 @@
     const way = ways.find((w) => w[0] === (e.submitter && e.submitter.value)) || ways[0];
     if (!way) { $('formMsg').textContent = 'ההודעה לא נשלחה: עוד לא הוגדר מספר וואטסאפ או מייל לקבלת פניות.'; return; }
     if (way[0] === 'mail') { sendMail(); return; }
-    Object.assign(document.createElement('a'), { href: way[2](), target: '_blank', rel: 'noopener' }).click();
+    Object.assign(document.createElement('a'), { href: `https://wa.me/${intl(C.whatsapp)}?text=${encodeURIComponent(message())}`, target: '_blank', rel: 'noopener' }).click();
     $('formMsg').textContent = 'ההודעה מוכנה. נשאר רק ללחוץ על שליחה.';
   });
-  $('direct').innerHTML = [
-    cfg.PHONE && `<a href="tel:+${intl(cfg.PHONE)}"><bdi dir="ltr">${esc(cfg.PHONE)}</bdi></a>`,
-    cfg.EMAIL && `<a href="mailto:${esc(cfg.EMAIL)}"><bdi dir="ltr">${esc(cfg.EMAIL)}</bdi></a>`,
-  ].filter(Boolean).join('');
+
+  // ---------- המודעה הקופצת
+  const ad = $('promo');
+  const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); };
+  const adReady = (a) => a.on && (a.title || a.text || a.image) && (!a.from || a.from <= today()) && (!a.until || today() <= a.until);
+  // מודעה ששונתה נחשבת חדשה, ומוצגת גם למי שכבר ראה את הקודמת
+  const adKey = (a) => JSON.stringify([a.title, a.text, a.image, a.button, a.target, a.url]);
+  const adSeen = (a) => { const s = parse(store('site-promo')); return !!s && s.key === adKey(a) && (a.every === 'once' || (a.every === 'day' && s.day === today())); };
+  function fillAd(a, src) {
+    const url = a.target === 'url' ? link(a.url) : a.target === 'whatsapp' ? C.whatsapp && `https://wa.me/${intl(C.whatsapp)}` : '#contact';
+    $('promoTitle').textContent = a.title; $('promoTitle').hidden = !a.title;
+    $('promoText').textContent = a.text; $('promoText').hidden = !a.text;
+    $('promoImg').hidden = !src; if (src) $('promoImg').src = src; else $('promoImg').removeAttribute('src');
+    $('promoImg').alt = a.title ? '' : a.text || 'מודעה';
+    if (a.title) ad.setAttribute('aria-labelledby', 'promoTitle'); else { ad.removeAttribute('aria-labelledby'); ad.setAttribute('aria-label', 'מודעה'); }
+    const go = $('promoGo');
+    go.textContent = a.button; go.hidden = !a.button || !url; go.href = url || '#contact';
+    if (a.target === 'contact') { go.removeAttribute('target'); go.removeAttribute('rel'); } else { go.target = '_blank'; go.rel = 'noopener'; }
+    ad.querySelector('.promoIn').hidden = !a.title && !a.text && go.hidden;
+  }
+  ad.addEventListener('click', (e) => { if (e.target === ad || e.target.closest('[data-close]') || e.target.closest('#promoGo')) ad.close(); });
+  let adTimer;
+  function planAd() {
+    clearTimeout(adTimer);
+    const a = C.ad;
+    if (!adReady(a) || adSeen(a) || ad.open) return;
+    const image = a.image ? picture(a.image).catch(() => '') : Promise.resolve('');
+    const show = () => image.then((src) => {
+      if (a !== C.ad || ad.open) return;
+      // לא קופצים על חלון פתוח או על מי שממלא את הטופס. מנסים שוב אחר כך
+      const busy = document.querySelector('dialog[open]') || (document.activeElement && document.activeElement.matches('input,textarea,select'));
+      if (busy) { adTimer = setTimeout(show, 3000); return; }
+      fillAd(a, src); ad.showModal();
+      store('site-promo', JSON.stringify({ key: adKey(a), day: today() }));
+    });
+    adTimer = setTimeout(show, Math.max(0, Number(a.delay) || 0) * 1000);
+  }
+
+  paint();
+  const ready = () => document.documentElement.classList.remove('wait');
+  if (previewing) {
+    document.documentElement.style.scrollbarWidth = 'none';
+    // עמוד הניהול מצייר לכאן את מה שעוד לא נשמר
+    window.previewSite = (content, withAd) => {
+      C = window.mergeContent(content); paint();
+      if (!withAd) { if (ad.open) ad.close(); return; }
+      picture(C.ad.image || '').catch(() => '').then((src) => { fillAd(C.ad, src); if (!ad.open) ad.showModal(); });
+    };
+    ready();
+  } else if (DOCS) {
+    fetch(DOCS + 'site/content', { cache: 'no-store' }).then((r) => {
+      if (r.status === 404) return ''; // עוד לא נשמר כלום בניהול
+      if (!r.ok) throw new Error('content ' + r.status);
+      return r.json().then((d) => d.fields.json.stringValue);
+    }).then((json) => {
+      if (json !== cached) { C = window.mergeContent(parse(json)); paint(); store('site-content', json); }
+    }).catch(() => {}).then(() => { ready(); planAd(); });
+  } else { ready(); planAd(); }
 })();
