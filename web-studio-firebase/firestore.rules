@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // רק בעל האתר, בכניסה עם חשבון Google שלו
+    function owner() {
+      return request.auth != null
+        && request.auth.token.email == 'nave.ofek18@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    // התוכן שמופיע באתר פתוח לקריאה לכולם
+    match /site/content { allow get: if true; allow write: if owner(); }
+    match /site/previous { allow get, write: if owner(); }
+    match /images/{id} { allow get: if true; allow list, write: if owner(); }
+  }
+}
